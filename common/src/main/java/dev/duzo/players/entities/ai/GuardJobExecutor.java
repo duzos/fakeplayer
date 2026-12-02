@@ -53,7 +53,7 @@ public class GuardJobExecutor implements JobExecutor {
 			tickEscort(level, entity, assignment, radius);
 			return;
 		}
-		if (assignment != null && !assignment.dimension().equals(level.dimension().identifier().toString())) {
+		if (assignment != null && !assignment.dimension().equals(level.dimension().location().toString())) {
 			hold(entity);
 			return;
 		}

@@ -88,7 +88,7 @@ public final class GuardSquadCommand {
 		if (members.isEmpty()) return fail(ctx, "No eligible guards found.");
 		if (members.size() > GuardSquads.MAX_MEMBERS) return fail(ctx, "A squad can have at most 32 guards.");
 		var squad = new GuardSquads.Squad(owner, name, List.copyOf(members), GuardSquads.Mode.OWNER,
-				ctx.getSource().getLevel().dimension().identifier().toString(), List.of(), null);
+				ctx.getSource().getLevel().dimension().location().toString(), List.of(), null);
 		return saved(ctx, squads.set(squad), "Created squad " + name + ". Start its guards to have them follow you.");
 	}
 
@@ -103,7 +103,7 @@ public final class GuardSquadCommand {
 		}
 		long[] points = GuardJobExecutor.readPatrolPoints(((FakePlayerEntity) route).getAIState());
 		if (points.length < 2 || points.length > GuardSquads.MAX_POINTS) return fail(ctx, "Mark 2–256 patrol points first.");
-		return saved(ctx, squads.set(squad.withPatrol(route.level().dimension().identifier().toString(),
+		return saved(ctx, squads.set(squad.withPatrol(route.level().dimension().location().toString(),
 				Arrays.stream(points).boxed().toList())), "The squad now shares that guard's patrol.");
 	}
 
