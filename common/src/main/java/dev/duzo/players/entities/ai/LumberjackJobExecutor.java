@@ -31,8 +31,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class LumberjackJobExecutor implements JobExecutor {
@@ -71,6 +73,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 	private PlantTask plantTask;
 	private final Deque<BlockPos> targets = new ArrayDeque<>();
 	private final List<BlockPos> activeTree = new ArrayList<>();
+	private final Map<BlockPos, Long> deferredLogs = new LinkedHashMap<>();
+	private long walkDeadline;
 
 	@Override
 	public void tick(ServerLevel level, FakePlayerEntity entity) {
@@ -229,7 +233,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 		for (int z = z0; z <= z1; z++) {
 			if (--budget <= 0) break outer;
 			cursor.set(x, y, z);
-			if (level.getBlockState(cursor).is(BlockTags.LOGS)) matches.add(cursor.immutable());
+			if (level.getBlockState(cursor).is(BlockTags.LOGS)
+					&& deferredLogs.getOrDefault(cursor, 0L) <= level.getGameTime()) matches.add(cursor.immutable());
 		}
 		matches.sort(Comparator.comparingDouble(p -> p.distSqr(origin)));
 		return matches;
@@ -267,8 +272,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 		if (target == null) target = targets.peek();
 		if (target == null) { phase = Phase.SCANNING; return; }
 		if (!level.getBlockState(target).is(BlockTags.LOGS)) {
-			targets.poll();
-			target = null;
+			targets.remove(target);
+			clearTarget();
 			phase = targets.isEmpty() ? Phase.SCANNING : Phase.PATHING_TO_BLOCK;
 			return;
 		}
@@ -279,18 +284,45 @@ public class LumberjackJobExecutor implements JobExecutor {
 			beginBreaking(level, entity);
 			return;
 		}
-		if (actionStand == null || !canStandAt(level, actionStand)) actionStand = findStandNear(level, target);
-		if (actionStand == null) {
-			waitForBlocker(level, entity, "lumberjack: no stand position for log");
+		if (actionStand == null || !canStandAt(level, actionStand)) {
+			actionStand = findReachableLogStand(level, entity, target);
+			walkDeadline = level.getGameTime() + RETRY_WAIT_TICKS;
+		}
+		if (actionStand == null || level.getGameTime() >= walkDeadline) {
+			deferLog(level, entity);
 			return;
 		}
-		if (near(entity, actionStand, 1.2)) {
-			entity.getNavigation().stop();
-			beginBreaking(level, entity);
-			return;
-		}
+		// The stand was computed from its center. If the path stops at its edge, do not
+		// break remotely: the eye-position reach test at the start of this tick wins.
 		boolean ok = JobHelpers.moveToChecked(entity, actionStand.getX() + 0.5, actionStand.getY(), actionStand.getZ() + 0.5, 1.0);
-		if (!ok && ++pathFailCount >= MAX_PATH_FAIL) waitForBlocker(level, entity, "lumberjack: pathing failed");
+		if ((!ok || near(entity, actionStand, 0.55)) && ++pathFailCount >= MAX_PATH_FAIL) deferLog(level, entity);
+	}
+
+	private void deferLog(ServerLevel level, FakePlayerEntity entity) {
+		deferredLogs.entrySet().removeIf(e -> e.getValue() <= level.getGameTime());
+		if (deferredLogs.size() >= SCAN_BUDGET) deferredLogs.remove(deferredLogs.keySet().iterator().next());
+		deferredLogs.put(target, level.getGameTime() + IDLE_WAIT_TICKS);
+		targets.remove(target);
+		clearTarget();
+		entity.getNavigation().stop();
+		phase = targets.isEmpty() ? Phase.SCANNING : Phase.PATHING_TO_BLOCK;
+	}
+
+	private BlockPos findReachableLogStand(ServerLevel level, FakePlayerEntity entity, BlockPos log) {
+		List<BlockPos> candidates = new ArrayList<>();
+		Vec3 center = Vec3.atCenterOf(log);
+		for (BlockPos feet : BlockPos.betweenClosed(log.offset(-4, -6, -4), log.offset(4, 3, 4))) {
+			Vec3 eye = new Vec3(feet.getX() + 0.5, feet.getY() + entity.getEyeHeight(), feet.getZ() + 0.5);
+			if (eye.distanceToSqr(center) > REACH_SQR || !level.hasChunkAt(feet) || !canStandAt(level, feet)) continue;
+			candidates.add(feet.immutable());
+		}
+		candidates.sort(Comparator.comparingDouble(p -> p.distSqr(entity.blockPosition())));
+		for (int i = 0; i < Math.min(candidates.size(), TARGETS_CACHE); i++) {
+			BlockPos candidate = candidates.get(i);
+			var path = entity.getNavigation().createPath(candidate, 0);
+			if (path != null && path.canReach()) return candidate;
+		}
+		return null;
 	}
 
 	private void beginBreaking(ServerLevel level, FakePlayerEntity entity) {
@@ -364,6 +396,7 @@ public class LumberjackJobExecutor implements JobExecutor {
 		target = null;
 		actionStand = null;
 		pathFailCount = 0;
+		walkDeadline = 0;
 	}
 
 	private void tickPlanting(ServerLevel level, FakePlayerEntity entity) {
