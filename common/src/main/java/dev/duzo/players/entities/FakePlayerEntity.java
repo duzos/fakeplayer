@@ -769,9 +769,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 		this.goalSelector.addGoal(5, new OpenDoorGoal(this, true));
 		this.targetSelector.addGoal(1, new FakeHurtByTargetGoal(this));
 		this.goalSelector.addGoal(3, new FakeMeleeAttackGoal(this, 1.5D, true));
-		this.goalSelector.addGoal(2, new MoveTowardsItemsGoal(this, 1.0D, true));
-		// above the item-pickup goal on purpose: goals only yield the movement flag to a strictly better
-		// priority, so at 2 a fake already walking to a drop could never break off to shoot
+		this.goalSelector.addGoal(4, new MoveTowardsItemsGoal(this, 1.0D));
 		this.goalSelector.addGoal(1, new FakeRangedAttackGoal(this, 1.0D, 15.0F));
 		this.goalSelector.addGoal(1, new JobAwareTemptGoal(this, 1.0D, Ingredient.of(Items.REDSTONE_BLOCK, Items.REDSTONE_TORCH), false));
 		this.goalSelector.addGoal(0, new FloatGoal(this));
