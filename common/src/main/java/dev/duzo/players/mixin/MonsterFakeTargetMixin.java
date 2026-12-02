@@ -8,7 +8,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
@@ -25,7 +25,7 @@ public abstract class MonsterFakeTargetMixin {
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void players$addFakeTarget(EntityType<? extends Mob> type, Level level, CallbackInfo ci) {
 		Mob mob = (Mob) (Object) this;
-		if (level.isClientSide() || !(mob instanceof Monster) || mob instanceof NeutralMob) return;
+		if (level.isClientSide() || !(mob instanceof Enemy) || mob instanceof NeutralMob) return;
 		// Lower priority than normal player targeting; this never replaces target/retaliation goals.
 		this.targetSelector.addGoal(5, new NearestAttackableTargetGoal<>(mob, FakePlayerEntity.class, 10, true, false,
 				(candidate, server) -> PlayersConfig.get().hostileMobsTargetFakes
