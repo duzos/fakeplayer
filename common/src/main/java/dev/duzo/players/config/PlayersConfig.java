@@ -22,7 +22,8 @@ public class PlayersConfig {
 	public boolean persistFakePlayers = true;
 	public boolean allowLocalSkinUploadOpOnly = true;
 	public double minerMaxBlocksPerSecond = 2.5;
-	public int minerBailY = -58;
+	/** Allow extra stair headroom, nearby liquid plugs and a cap outside the marked quarry. */
+	public boolean minerAllowWorkOutsideRegion = false;
 	public int guardRadius = 12;
 	/** What the miner does with mined blocks past the build reserve: "ground", "chest", or "void". */
 	public String minerSpoil = "ground";
