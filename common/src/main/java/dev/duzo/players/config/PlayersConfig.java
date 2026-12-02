@@ -25,6 +25,8 @@ public class PlayersConfig {
 	/** Allow extra stair headroom, nearby liquid plugs and a cap outside the marked quarry. */
 	public boolean minerAllowWorkOutsideRegion = false;
 	public int guardRadius = 12;
+	/** Let hostile monsters actively target nearby fakes. Existing retaliation is unchanged. */
+	public boolean hostileMobsTargetFakes = false;
 	/** What the miner does with mined blocks past the build reserve: "ground", "chest", or "void". */
 	public String minerSpoil = "ground";
 	/** How far a fake may path in one search, clamped to 16-2048. Costs server tick time to raise: the pathfinder
