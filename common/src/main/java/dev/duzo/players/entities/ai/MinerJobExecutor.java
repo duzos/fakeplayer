@@ -403,11 +403,6 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private void tickCap(ServerLevel level, FakePlayerEntity entity, PlayersConfig cfg) {
-		if (needsService(entity)) {
-			returnForService(entity, Phase.CAP);
-			return;
-		}
-		if (level.getGameTime() < throttleUntilTick) return;
 		if (!cfg.minerAllowWorkOutsideRegion || capCursor >= area()) {
 			// finish only once the line is settled, so a rate-limited completion is retried next tick
 			if (!FakeSpeech.settle(entity, Verbosity.NORMAL, "complete", "miner: quarry complete")) return;
@@ -415,6 +410,11 @@ public class MinerJobExecutor implements JobExecutor {
 			entity.mutateAIState(s -> s.setRunning(false));
 			return;
 		}
+		if (needsService(entity)) {
+			returnForService(entity, Phase.CAP);
+			return;
+		}
+		if (level.getGameTime() < throttleUntilTick) return;
 		BlockPos target = posForIndex(capCursor, topY + 1);
 		walkToTopRim(entity);
 		// capCursor advances only on success or a deliberate, reported skip - never before the attempt, or a
