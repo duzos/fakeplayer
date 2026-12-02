@@ -54,6 +54,7 @@ Install it on the server and on every client that joins.
 - Farmers only use hoes in the `#minecraft:hoes` tag. A modded hoe outside it won't count.
 - **Fisherman** casts a real bobber with your enchanted rod and swaps in a fresh one when it breaks.
 - **Guard** patrols your waypoints, **Follow** sticks with you and **Idle** waits at its spot.
+- Group your own guards into a squad with `/players squad create home nearby` (within 12 blocks). Start their jobs, then use `/players squad patrol home nearest` to copy the nearest of your guards' marked routes, `/players squad owner home` to defend you, or `/players squad escort home nearest` to protect your nearest fake outside the squad. `/players squad disband home` restores their individual patrols.
 - **Courier** hauls between chests and **Crafter** makes a recipe you teach it by hand.
 - **Builder** puts up Create schematics and other structure files. Pick one from its list, which spins a preview of each, then hold the marker to see a ghost of the finished build before you place it. Several Builders can share a build, and a Quartermaster sends over any blocks they're short of.
 
