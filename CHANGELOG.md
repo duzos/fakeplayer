@@ -1,3 +1,17 @@
+# v3.1.0
+
+## NEW
+
+- guards can share a patrol in a squad or escort you or one of your other fakes. squad assignments carry over after a restart.
+- fakes recover half a heart every four seconds after they've been out of combat for ten seconds.
+- servers can let hostile monsters seek out fakes with `hostileMobsTargetFakes` in `config/players.json`. it's off by default.
+
+## FIXED
+
+- fakes no longer stop fighting to chase drops, and only walk toward gear they can actually pick up.
+- lumberjacks look for a reachable spot to cut from and skip a log for a while if they can't get to it.
+- miners respect the marked floor even in one- and two-layer selections. work beyond the marking for caps, stair headroom and liquid plugs now requires `minerAllowWorkOutsideRegion`.
+
 # v3.0.0
 
 ## NEW
