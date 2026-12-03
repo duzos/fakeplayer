@@ -216,24 +216,24 @@ public class MinerJobExecutor implements JobExecutor {
 			return;
 		}
 
-		if (activeTarget == null || activeStand == null || level.getBlockState(activeTarget).isAir()) {
+		if (activeTarget == null || activeStand == null) {
 			selectNextTarget(level, entity);
 		}
 		if (activeTarget == null || activeStand == null) {
 			return;
 		}
 
+		BlockState state = level.getBlockState(activeTarget);
+		if (state.isAir() || isUnbreakable(level, activeTarget, state) || isProtected(level, activeTarget)) {
+			cursor++;
+			clearActive(level, entity);
+			return;
+		}
 		if (!near(entity, activeStand, 1.8)) {
 			walkTo(entity, activeStand);
 			return;
 		}
 		entity.getNavigation().stop();
-		BlockState state = level.getBlockState(activeTarget);
-		if (state.isAir()) {
-			cursor++;
-			clearActive();
-			return;
-		}
 		ensurePickaxe(entity);
 		if (!isUsablePickaxe(entity.getMainHandItem())) {
 			returnForService(entity, Phase.QUARRY);
@@ -289,7 +289,7 @@ public class MinerJobExecutor implements JobExecutor {
 				continue;
 			}
 			BlockState state = level.getBlockState(target);
-			if (state.isAir()) {
+			if (state.isAir() || isUnbreakable(level, target, state)) {
 				cursor++;
 				continue;
 			}
@@ -505,12 +505,15 @@ public class MinerJobExecutor implements JobExecutor {
 
 	private boolean ensureStairStep(ServerLevel level, FakePlayerEntity entity) {
 		BlockPos step = stairStepForCurrentLayer();
+		// Natural bedrock is a safe floor; if it blocks headroom, leave this step alone and mine around it.
+		if (hasUnbreakableHeadroom(level, step)) return true;
 		if (!clearHeadroom(level, entity, step.above())) return false;
+		BlockState state = level.getBlockState(step);
+		if (isUnbreakable(level, step, state)) return true;
 		if (isProtected(level, step)) {
 			waitForBlocker(level, entity, "miner: protected block on stair path");
 			return false;
 		}
-		BlockState state = level.getBlockState(step);
 		if (!state.isAir() && !isLiquid(level, step) && isBuildBlockState(state)) return true;
 		if (!state.isAir() && !isLiquid(level, step)) {
 			ensurePickaxe(entity);
@@ -615,7 +618,7 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private boolean breakIntoInventory(ServerLevel level, FakePlayerEntity entity, BlockPos pos, BlockState state, ItemStack tool) {
-		if (state.isAir()) return false;
+		if (state.isAir() || isUnbreakable(level, pos, state)) return false;
 		BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
 		java.util.List<ItemStack> drops = entity == null
 				? java.util.List.of()
@@ -746,7 +749,19 @@ public class MinerJobExecutor implements JobExecutor {
 	private void walkToSafeStep(ServerLevel level, FakePlayerEntity entity) {
 		if (!hasInRegionStairs()) return;
 		BlockPos step = stairStepForCurrentLayer();
-		walkTo(entity, step.above());
+		if (!hasUnbreakableHeadroom(level, step)) walkTo(entity, step.above());
+	}
+
+	private boolean hasUnbreakableHeadroom(ServerLevel level, BlockPos step) {
+		for (int i = 1; i <= 2; i++) {
+			BlockPos pos = step.above(i);
+			if (isUnbreakable(level, pos, level.getBlockState(pos))) return true;
+		}
+		return false;
+	}
+
+	private static boolean isUnbreakable(ServerLevel level, BlockPos pos, BlockState state) {
+		return state.getDestroySpeed(level, pos) < 0.0F;
 	}
 
 	private void walkToTopRim(FakePlayerEntity entity) {
