@@ -14,8 +14,10 @@
         "EntityStorageAccessor"
     ],
     "client": [
+        "AbstractClientPlayerSkinMixin",
         "AvatarRendererBubbleMixin",
         "AvatarRendererNameMixin",
+        "AvatarRendererSkinMixin",
         "FishingRodCastMixin",
         "PlayerInfoSkinMixin"
     ],
