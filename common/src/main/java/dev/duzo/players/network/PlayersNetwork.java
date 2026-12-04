@@ -1,6 +1,8 @@
 package dev.duzo.players.network;
 
 import commonnetwork.api.Network;
+import dev.duzo.players.network.c2s.GuardSquadActionC2S;
+import dev.duzo.players.network.s2c.GuardSquadSnapshotS2C;
 import dev.duzo.players.network.c2s.ApplyFakePlayerSkinPacketC2S;
 import dev.duzo.players.network.c2s.BondPacketC2S;
 import dev.duzo.players.network.c2s.ClearPatrolPacketC2S;
@@ -35,6 +37,8 @@ import dev.duzo.players.network.s2c.SkinDataPacketS2C;
 
 public class PlayersNetwork {
 	public static void init() {
+		Network.registerPacket(GuardSquadActionC2S.LOCATION, GuardSquadActionC2S.class, GuardSquadActionC2S::encode, GuardSquadActionC2S::decode, GuardSquadActionC2S::handle);
+		Network.registerPacket(GuardSquadSnapshotS2C.LOCATION, GuardSquadSnapshotS2C.class, GuardSquadSnapshotS2C::encode, GuardSquadSnapshotS2C::decode, GuardSquadSnapshotS2C::handle);
 		Network.registerPacket(OpenScreenPacketS2C.LOCATION, OpenScreenPacketS2C.class, OpenScreenPacketS2C::encode, OpenScreenPacketS2C::decode, OpenScreenPacketS2C::handle);
 		Network.registerPacket(SetSkinKeyPacketC2S.LOCATION, SetSkinKeyPacketC2S.class, SetSkinKeyPacketC2S::encode, SetSkinKeyPacketC2S::decode, SetSkinKeyPacketC2S::handle);
 		Network.registerPacket(SetFakePlayerNamePacketC2S.LOCATION, SetFakePlayerNamePacketC2S.class, SetFakePlayerNamePacketC2S::encode, SetFakePlayerNamePacketC2S::decode, SetFakePlayerNamePacketC2S::handle);

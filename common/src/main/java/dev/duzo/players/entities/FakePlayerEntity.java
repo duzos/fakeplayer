@@ -137,6 +137,23 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 		this.chunkAnchored = anchored;
 	}
 
+	private static final int REGEN_COMBAT_DELAY = 20 * 10;
+	private static final int REGEN_INTERVAL = 20 * 4;
+	private int healDelay;
+
+	private void tickNaturalHealing() {
+		if (this.isVacant() || this.isUnreconciled() || !this.isAlive()) return;
+		var target = this.getTarget();
+		if (target != null && target.isAlive()) {
+			this.healDelay = REGEN_COMBAT_DELAY;
+			return;
+		}
+		if (this.healDelay > 0 && --this.healDelay > 0) return;
+		if (this.getHealth() >= this.getMaxHealth()) return;
+		this.heal(1.0F);
+		this.healDelay = REGEN_INTERVAL;
+	}
+
 	/** Chunks this fake force-loaded and so is responsible for releasing. Mutated by {@link ChunkAnchors}. */
 	public LongSet forcedChunks() {
 		return forcedChunks;
@@ -160,6 +177,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 			this.reconcileBed(server);
 			this.tickRiding();
 			this.tickJobExecutor(server);
+			this.tickNaturalHealing();
 		}
 	}
 
@@ -405,6 +423,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 		if (asleep) this.wokenByDamage = true;
 		boolean hurt = super.hurtServer(level, source, amount);
 		if (asleep && !hurt) this.wokenByDamage = false;
+		if (hurt) this.healDelay = REGEN_COMBAT_DELAY;
 		return hurt;
 	}
 
@@ -758,9 +777,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 		this.goalSelector.addGoal(5, new OpenDoorGoal(this, true));
 		this.targetSelector.addGoal(1, new FakeHurtByTargetGoal(this));
 		this.goalSelector.addGoal(3, new FakeMeleeAttackGoal(this, 1.5D, true));
-		this.goalSelector.addGoal(2, new MoveTowardsItemsGoal(this, 1.0D, true));
-		// above the item-pickup goal on purpose: goals only yield the movement flag to a strictly better
-		// priority, so at 2 a fake already walking to a drop could never break off to shoot
+		this.goalSelector.addGoal(4, new MoveTowardsItemsGoal(this, 1.0D));
 		this.goalSelector.addGoal(1, new FakeRangedAttackGoal(this, 1.0D, 15.0F));
 		this.goalSelector.addGoal(1, new JobAwareTemptGoal(this, 1.0D, Ingredient.of(Items.REDSTONE_BLOCK, Items.REDSTONE_TORCH), false));
 		this.goalSelector.addGoal(0, new FloatGoal(this));
@@ -780,6 +797,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 		super.addAdditionalSaveData(nbt);
 
 		nbt.putInt("State", this.getPhysicalState().ordinal());
+		if (this.healDelay > 0) nbt.putInt("HealDelay", this.healDelay);
 		nbt.put("SkinData", this.entityData.get(SKIN_DATA));
 		nbt.putBoolean("Slim", this.isSlim());
 		this.flushJobState();
@@ -873,6 +891,7 @@ public class FakePlayerEntity extends PathfinderMob implements CrossbowAttackMob
 	@Override
 	public void readAdditionalSaveData(CompoundTag nbt) {
 		super.readAdditionalSaveData(nbt);
+		this.healDelay = Math.max(0, Math.min(REGEN_COMBAT_DELAY, nbt.getIntOr("HealDelay", REGEN_INTERVAL)));
 
 		// super's read unconditionally replaces dropChances with the default (~8.5%) when the save
 		// predates guaranteed drops, and addAdditionalSaveData only writes the key when non-default,

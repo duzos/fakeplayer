@@ -3,6 +3,8 @@ package dev.duzo.players.client;
 import dev.duzo.players.api.SkinGrabber;
 import dev.duzo.players.client.renderers.AnchorHologram;
 import dev.duzo.players.client.screen.QuartermasterStockScreen;
+import dev.duzo.players.client.screen.GuardSquadScreen;
+import dev.duzo.players.network.s2c.GuardSquadSnapshotS2C;
 import dev.duzo.players.client.screen.SchematicPickerScreen;
 import dev.duzo.players.client.screen.SkinSelectScreen;
 import dev.duzo.players.entities.FakePlayerEntity;
@@ -21,6 +23,9 @@ public class PlayersCommonClient {
 		StockListPacketS2C.setOpener(PlayersCommonClient::openStockScreen);
 		SchematicListS2C.setReceiver(PlayersCommonClient::receiveSchematicList);
 		SchematicPreviewS2C.setReceiver(PlayersCommonClient::receiveSchematicPreview);
+		GuardSquadSnapshotS2C.setReceiver(snapshot -> {
+			if (Minecraft.getInstance().screen instanceof GuardSquadScreen screen) screen.accept(snapshot);
+		});
 		PossessionDisguises.init();
 	}
 
