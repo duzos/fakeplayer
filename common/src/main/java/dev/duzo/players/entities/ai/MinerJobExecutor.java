@@ -68,6 +68,14 @@ public class MinerJobExecutor implements JobExecutor {
 	@Override
 	public void tick(ServerLevel level, FakePlayerEntity entity) {
 		PlayersConfig cfg = PlayersConfig.get();
+		// Older saves may still carry the old fallback floor for a shallow marking.
+		// Clamp it before an in-progress or returning miner can break another block.
+		var a = entity.getAIState().regionA();
+		var b = entity.getAIState().regionB();
+		if (phase != Phase.INIT && a != null && b != null) {
+			topY = Math.max(a.getY(), b.getY());
+			bottomY = Math.min(a.getY(), b.getY());
+		}
 		if (waiting) {
 			if (level.getGameTime() < waitUntilTick) return;
 			clearWait(entity);
@@ -86,7 +94,7 @@ public class MinerJobExecutor implements JobExecutor {
 		if (phase != Phase.RETURNING) JobHelpers.closeContainer(level, entity);
 
 		switch (phase) {
-			case INIT -> init(level, entity, cfg);
+			case INIT -> init(level, entity);
 			case QUARRY -> tickQuarry(level, entity, cfg);
 			case RETURNING -> tickReturning(level, entity);
 			case CAP -> tickCap(level, entity, cfg);
@@ -158,7 +166,7 @@ public class MinerJobExecutor implements JobExecutor {
 		return ordinal >= 0 && ordinal < all.length ? all[ordinal] : Phase.INIT;
 	}
 
-	private void init(ServerLevel level, FakePlayerEntity entity, PlayersConfig cfg) {
+	private void init(ServerLevel level, FakePlayerEntity entity) {
 		AIState s = entity.getAIState();
 		BlockPos a = s.regionA();
 		BlockPos b = s.regionB();
@@ -171,8 +179,7 @@ public class MinerJobExecutor implements JobExecutor {
 		minZ = Math.min(a.getZ(), b.getZ());
 		maxZ = Math.max(a.getZ(), b.getZ());
 		topY = Math.max(a.getY(), b.getY());
-		int markedBottom = Math.min(a.getY(), b.getY());
-		bottomY = markedBottom < topY - 1 ? markedBottom : cfg.minerBailY;
+		bottomY = Math.min(a.getY(), b.getY());
 		currentY = topY;
 		cursor = 0;
 		capCursor = 0;
@@ -188,7 +195,7 @@ public class MinerJobExecutor implements JobExecutor {
 		if (currentY < bottomY) {
 			phase = Phase.CAP;
 			capCursor = 0;
-			FakeSpeech.say(entity, Verbosity.CHATTY, "floor", "miner: quarry floor reached, capping top");
+			FakeSpeech.say(entity, Verbosity.CHATTY, "floor", cfg.minerAllowWorkOutsideRegion ? "miner: quarry floor reached, capping top" : "miner: quarry floor reached");
 			return;
 		}
 		ensurePickaxe(entity); // upgrade out of a near-broken main hand before judging whether service is needed
@@ -198,7 +205,7 @@ public class MinerJobExecutor implements JobExecutor {
 		}
 		if (level.getGameTime() < throttleUntilTick) return;
 
-		if (!ensureStairStep(level, entity)) {
+		if (hasInRegionStairs() && !ensureStairStep(level, entity)) {
 			return;
 		}
 
@@ -209,24 +216,24 @@ public class MinerJobExecutor implements JobExecutor {
 			return;
 		}
 
-		if (activeTarget == null || activeStand == null || level.getBlockState(activeTarget).isAir()) {
+		if (activeTarget == null || activeStand == null) {
 			selectNextTarget(level, entity);
 		}
 		if (activeTarget == null || activeStand == null) {
 			return;
 		}
 
+		BlockState state = level.getBlockState(activeTarget);
+		if (state.isAir() || isUnbreakable(level, activeTarget, state) || isProtected(level, activeTarget)) {
+			cursor++;
+			clearActive(level, entity);
+			return;
+		}
 		if (!near(entity, activeStand, 1.8)) {
 			walkTo(entity, activeStand);
 			return;
 		}
 		entity.getNavigation().stop();
-		BlockState state = level.getBlockState(activeTarget);
-		if (state.isAir()) {
-			cursor++;
-			clearActive();
-			return;
-		}
 		ensurePickaxe(entity);
 		if (!isUsablePickaxe(entity.getMainHandItem())) {
 			returnForService(entity, Phase.QUARRY);
@@ -282,7 +289,7 @@ public class MinerJobExecutor implements JobExecutor {
 				continue;
 			}
 			BlockState state = level.getBlockState(target);
-			if (state.isAir()) {
+			if (state.isAir() || isUnbreakable(level, target, state)) {
 				cursor++;
 				continue;
 			}
@@ -325,7 +332,7 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private BlockPos feetForClearedCell(ServerLevel level, BlockPos cell, BlockPos target) {
-		if (!insideFootprint(cell)) return null;
+		if (hasInRegionStairs() && !insideFootprint(cell)) return null;
 		if (!isAdjacent(cell, target)) return null;
 		BlockPos feet = cell;
 		if (canStandAt(level, feet, target)) return feet;
@@ -396,18 +403,18 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private void tickCap(ServerLevel level, FakePlayerEntity entity, PlayersConfig cfg) {
-		if (needsService(entity)) {
-			returnForService(entity, Phase.CAP);
-			return;
-		}
-		if (level.getGameTime() < throttleUntilTick) return;
-		if (capCursor >= area()) {
+		if (!cfg.minerAllowWorkOutsideRegion || capCursor >= area()) {
 			// finish only once the line is settled, so a rate-limited completion is retried next tick
 			if (!FakeSpeech.settle(entity, Verbosity.NORMAL, "complete", "miner: quarry complete")) return;
 			phase = Phase.DONE;
 			entity.mutateAIState(s -> s.setRunning(false));
 			return;
 		}
+		if (needsService(entity)) {
+			returnForService(entity, Phase.CAP);
+			return;
+		}
+		if (level.getGameTime() < throttleUntilTick) return;
 		BlockPos target = posForIndex(capCursor, topY + 1);
 		walkToTopRim(entity);
 		// capCursor advances only on success or a deliberate, reported skip - never before the attempt, or a
@@ -498,12 +505,15 @@ public class MinerJobExecutor implements JobExecutor {
 
 	private boolean ensureStairStep(ServerLevel level, FakePlayerEntity entity) {
 		BlockPos step = stairStepForCurrentLayer();
+		// Natural bedrock is a safe floor; if it blocks headroom, leave this step alone and mine around it.
+		if (hasUnbreakableHeadroom(level, step)) return true;
 		if (!clearHeadroom(level, entity, step.above())) return false;
+		BlockState state = level.getBlockState(step);
+		if (isUnbreakable(level, step, state)) return true;
 		if (isProtected(level, step)) {
 			waitForBlocker(level, entity, "miner: protected block on stair path");
 			return false;
 		}
-		BlockState state = level.getBlockState(step);
 		if (!state.isAir() && !isLiquid(level, step) && isBuildBlockState(state)) return true;
 		if (!state.isAir() && !isLiquid(level, step)) {
 			ensurePickaxe(entity);
@@ -570,6 +580,9 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private boolean isPotentialHazardPos(BlockPos pos) {
+		if (!PlayersConfig.get().minerAllowWorkOutsideRegion) {
+			return insideFootprint(pos) && pos.getY() >= bottomY && pos.getY() <= topY;
+		}
 		if (pos.getY() > topY + 1 || pos.getY() < bottomY) return false;
 		return pos.getX() >= minX - 1 && pos.getX() <= maxX + 1
 				&& pos.getZ() >= minZ - 1 && pos.getZ() <= maxZ + 1;
@@ -578,6 +591,7 @@ public class MinerJobExecutor implements JobExecutor {
 	private boolean clearHeadroom(ServerLevel level, FakePlayerEntity entity, BlockPos pos) {
 		for (int i = 0; i < 2; i++) {
 			BlockPos p = pos.above(i);
+			if (!PlayersConfig.get().minerAllowWorkOutsideRegion && p.getY() > topY) continue;
 			if (level.getBlockState(p).isAir()) continue;
 			if (isProtected(level, p)) {
 				waitForBlocker(level, entity, "miner: protected block in stair headroom");
@@ -604,7 +618,7 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private boolean breakIntoInventory(ServerLevel level, FakePlayerEntity entity, BlockPos pos, BlockState state, ItemStack tool) {
-		if (state.isAir()) return false;
+		if (state.isAir() || isUnbreakable(level, pos, state)) return false;
 		BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
 		java.util.List<ItemStack> drops = entity == null
 				? java.util.List.of()
@@ -728,9 +742,26 @@ public class MinerJobExecutor implements JobExecutor {
 		entity.level().addFreshEntity(drop);
 	}
 
+	private boolean hasInRegionStairs() {
+		return topY - bottomY >= 2 || PlayersConfig.get().minerAllowWorkOutsideRegion;
+	}
+
 	private void walkToSafeStep(ServerLevel level, FakePlayerEntity entity) {
+		if (!hasInRegionStairs()) return;
 		BlockPos step = stairStepForCurrentLayer();
-		walkTo(entity, step.above());
+		if (!hasUnbreakableHeadroom(level, step)) walkTo(entity, step.above());
+	}
+
+	private boolean hasUnbreakableHeadroom(ServerLevel level, BlockPos step) {
+		for (int i = 1; i <= 2; i++) {
+			BlockPos pos = step.above(i);
+			if (isUnbreakable(level, pos, level.getBlockState(pos))) return true;
+		}
+		return false;
+	}
+
+	private static boolean isUnbreakable(ServerLevel level, BlockPos pos, BlockState state) {
+		return state.getDestroySpeed(level, pos) < 0.0F;
 	}
 
 	private void walkToTopRim(FakePlayerEntity entity) {
@@ -757,7 +788,7 @@ public class MinerJobExecutor implements JobExecutor {
 	}
 
 	private boolean isReservedStairFloor(BlockPos pos) {
-		if (pos.getY() < bottomY || pos.getY() > topY) return false;
+		if (!hasInRegionStairs() || pos.getY() < bottomY || pos.getY() > topY) return false;
 		BlockPos step = stairStepForLayer(pos.getY());
 		return pos.getX() == step.getX() && pos.getZ() == step.getZ();
 	}
