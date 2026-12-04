@@ -32,6 +32,7 @@ Install it on the server and on every client that joins.
 - Wears any player's skin by name, from a URL, from your own file or off the trending list, slim or classic.
 - Wanders, sits, sleeps, chats, wears armour and carries a full inventory you manage from its menu.
 - Fights back with swords, bows, crossbows and tridents, and never hits you, your other fakes or your pets.
+- Fakes slowly recover health out of combat. To let hostile mobs seek them out, set `hostileMobsTargetFakes` to `true` in `config/players.json`. It is off by default.
 - When idle it watches you and goes to bed at night. Its chat shows in speech bubbles, and a mark over its head means it's stuck.
 
 <div align="center">
@@ -51,9 +52,11 @@ Install it on the server and on every client that joins.
 
 - Bond a fake, pick a job from its menu and place the markers it hands you. It follows you while you do.
 - **Miner** strip-mines ore (or whatever you filter for), **Lumberjack** fells and replants trees, and **Farmer** plants and harvests any seed.
+- With a Miner's Region Marker, right-click both corners to mine between those heights. Pick two blocks at the same height for a one-layer quarry. Sneak + right-click the **second** corner to mine from the higher corner down to the dimension floor, leaving bedrock intact.
 - Farmers only use hoes in the `#minecraft:hoes` tag. A modded hoe outside it won't count.
 - **Fisherman** casts a real bobber with your enchanted rod and swaps in a fresh one when it breaks.
 - **Guard** patrols your waypoints, **Follow** sticks with you and **Idle** waits at its spot.
+- Open **AI → Squads** on one of your bonded guards. Create a squad, add or remove guards, and pick **Defend me**, share a marked patrol, or choose a nearby fake to escort. Start the guards’ jobs from their AI menus. Disbanding restores their individual assignments.
 - **Courier** hauls between chests and **Crafter** makes a recipe you teach it by hand.
 - **Builder** puts up Create schematics and other structure files. Pick one from its list, which spins a preview of each, then hold the marker to see a ghost of the finished build before you place it. Several Builders can share a build, and a Quartermaster sends over any blocks they're short of.
 
@@ -98,11 +101,10 @@ Install it on the server and on every client that joins.
 <img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/riding-minecart.png" width="420" alt="A fake riding a minecart">
 </div>
 
-## Controls and commands
+## Controls
 
 - Shift + right-click a fake for its menu, or bind a key if another mod already uses that click.
 - Right-click it with an item for quick actions: a chest opens its inventory, paper makes it talk, stairs sit it down, a bed lays it down, a slab swaps the slim model, an observer turns its AI off and an eye of ender hides its name.
-- `/players spawn`, `/players url` and `/players chat` spawn a fake, set its skin and make it speak.
 - Addons can add their own jobs through the API.
 
 ## Works with
