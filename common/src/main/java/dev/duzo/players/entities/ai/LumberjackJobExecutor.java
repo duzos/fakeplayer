@@ -7,7 +7,6 @@ import dev.duzo.players.entities.ai.requests.ToolRequest;
 import dev.duzo.players.entities.speech.FakeSpeech;
 import dev.duzo.players.entities.speech.Verbosity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -21,18 +20,23 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class LumberjackJobExecutor implements JobExecutor {
@@ -71,6 +75,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 	private PlantTask plantTask;
 	private final Deque<BlockPos> targets = new ArrayDeque<>();
 	private final List<BlockPos> activeTree = new ArrayList<>();
+	private final Map<BlockPos, Long> deferredLogs = new LinkedHashMap<>();
+	private long walkDeadline;
 
 	@Override
 	public void tick(ServerLevel level, FakePlayerEntity entity) {
@@ -229,7 +235,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 		for (int z = z0; z <= z1; z++) {
 			if (--budget <= 0) break outer;
 			cursor.set(x, y, z);
-			if (level.getBlockState(cursor).is(BlockTags.LOGS)) matches.add(cursor.immutable());
+			if (level.getBlockState(cursor).is(BlockTags.LOGS)
+					&& deferredLogs.getOrDefault(cursor, 0L) <= level.getGameTime()) matches.add(cursor.immutable());
 		}
 		matches.sort(Comparator.comparingDouble(p -> p.distSqr(origin)));
 		return matches;
@@ -267,8 +274,8 @@ public class LumberjackJobExecutor implements JobExecutor {
 		if (target == null) target = targets.peek();
 		if (target == null) { phase = Phase.SCANNING; return; }
 		if (!level.getBlockState(target).is(BlockTags.LOGS)) {
-			targets.poll();
-			target = null;
+			targets.remove(target);
+			clearTarget();
 			phase = targets.isEmpty() ? Phase.SCANNING : Phase.PATHING_TO_BLOCK;
 			return;
 		}
@@ -279,18 +286,48 @@ public class LumberjackJobExecutor implements JobExecutor {
 			beginBreaking(level, entity);
 			return;
 		}
-		if (actionStand == null || !canStandAt(level, actionStand)) actionStand = findStandNear(level, target);
-		if (actionStand == null) {
-			waitForBlocker(level, entity, "lumberjack: no stand position for log");
+		if (actionStand == null || !canStandAt(level, actionStand)) {
+			actionStand = findReachableStand(level, entity, target, false);
+			walkDeadline = level.getGameTime() + RETRY_WAIT_TICKS;
+		}
+		if (actionStand == null || level.getGameTime() >= walkDeadline) {
+			deferLog(level, entity);
 			return;
 		}
-		if (near(entity, actionStand, 1.2)) {
-			entity.getNavigation().stop();
-			beginBreaking(level, entity);
-			return;
+		// The stand was computed from its center. If the path stops at its edge, do not
+		// break remotely: the eye-position reach test at the start of this tick wins.
+		if (!walkToActionStand(entity)) {
+			actionStand = null;
+			if (++pathFailCount >= MAX_PATH_FAIL) deferLog(level, entity);
 		}
-		boolean ok = JobHelpers.moveToChecked(entity, actionStand.getX() + 0.5, actionStand.getY(), actionStand.getZ() + 0.5, 1.0);
-		if (!ok && ++pathFailCount >= MAX_PATH_FAIL) waitForBlocker(level, entity, "lumberjack: pathing failed");
+	}
+
+	private void deferLog(ServerLevel level, FakePlayerEntity entity) {
+		deferredLogs.entrySet().removeIf(e -> e.getValue() <= level.getGameTime());
+		if (deferredLogs.size() >= SCAN_BUDGET) deferredLogs.remove(deferredLogs.keySet().iterator().next());
+		deferredLogs.put(target, level.getGameTime() + IDLE_WAIT_TICKS);
+		targets.remove(target);
+		clearTarget();
+		entity.getNavigation().stop();
+		phase = targets.isEmpty() ? Phase.SCANNING : Phase.PATHING_TO_BLOCK;
+	}
+
+	private BlockPos findReachableStand(ServerLevel level, FakePlayerEntity entity, BlockPos target, boolean requireSight) {
+		List<BlockPos> candidates = new ArrayList<>();
+		Vec3 center = Vec3.atCenterOf(target);
+		for (BlockPos feet : BlockPos.betweenClosed(target.offset(-4, -6, -4), target.offset(4, 3, 4))) {
+			Vec3 eye = eyeAtStand(entity, feet);
+			if (eye.distanceToSqr(center) > REACH_SQR || !level.hasChunkAt(feet) || !canStandAt(level, feet)) continue;
+			if (requireSight && !canReachAction(level, entity, eye, target)) continue;
+			candidates.add(feet.immutable());
+		}
+		candidates.sort(Comparator.comparingDouble(p -> p.distSqr(entity.blockPosition())));
+		for (int i = 0; i < Math.min(candidates.size(), TARGETS_CACHE); i++) {
+			BlockPos candidate = candidates.get(i);
+			var path = entity.getNavigation().createPath(candidate, 0);
+			if (path != null && path.canReach()) return candidate;
+		}
+		return null;
 	}
 
 	private void beginBreaking(ServerLevel level, FakePlayerEntity entity) {
@@ -364,34 +401,28 @@ public class LumberjackJobExecutor implements JobExecutor {
 		target = null;
 		actionStand = null;
 		pathFailCount = 0;
+		walkDeadline = 0;
 	}
 
 	private void tickPlanting(ServerLevel level, FakePlayerEntity entity) {
 		if (plantTask == null || plantTask.remaining.isEmpty()) {
 			plantTask = null;
+			actionStand = null;
 			phase = Phase.SCANNING;
 			return;
 		}
 		BlockPos pos = plantTask.remaining.peek();
 		if (!canPlant(level, pos, plantTask.state)) {
 			plantTask.remaining.poll();
+			actionStand = null;
 			return;
 		}
-		if (actionStand == null || !canStandAt(level, actionStand)) actionStand = findStandNear(level, pos);
-		if (actionStand == null) {
-			waitForBlocker(level, entity, "lumberjack: cannot reach sapling spot");
-			return;
-		}
-		if (!near(entity, actionStand, 1.2)) {
-			entity.setPhysicalState(FakePlayerEntity.PhysicalState.STANDING);
-			boolean ok = JobHelpers.moveToChecked(entity, actionStand.getX() + 0.5, actionStand.getY(), actionStand.getZ() + 0.5, 1.0);
-			if (!ok && ++pathFailCount >= MAX_PATH_FAIL) waitForBlocker(level, entity, "lumberjack: cannot reach sapling spot");
-			return;
-		}
+		if (!approachSapling(level, entity, pos, "lumberjack: cannot reach sapling spot")) return;
 		if (actionCooldown > 0) return;
 		ItemStack sapling = findMatchingSapling(entity, plantTask.state);
 		if (sapling.isEmpty()) {
 			plantTask = null;
+			actionStand = null;
 			phase = Phase.SCANNING;
 			return;
 		}
@@ -400,6 +431,7 @@ public class LumberjackJobExecutor implements JobExecutor {
 		sapling.shrink(1);
 		entity.markProgress();
 		plantTask.remaining.poll();
+		actionStand = null;
 		actionCooldown = ACTION_COOLDOWN_TICKS;
 		pathFailCount = 0;
 	}
@@ -407,31 +439,24 @@ public class LumberjackJobExecutor implements JobExecutor {
 	private void tickBonemealing(ServerLevel level, FakePlayerEntity entity) {
 		if (target == null || !(level.getBlockState(target).getBlock() instanceof SaplingBlock)) {
 			target = null;
+			actionStand = null;
 			phase = Phase.SCANNING;
 			return;
 		}
 		ItemStack bonemeal = findBonemeal(entity);
 		if (bonemeal.isEmpty()) {
+			actionStand = null;
 			phase = Phase.SCANNING;
 			return;
 		}
-		if (actionStand == null || !canStandAt(level, actionStand)) actionStand = findStandNear(level, target);
-		if (actionStand == null) {
-			waitForBlocker(level, entity, "lumberjack: cannot reach sapling to bonemeal");
-			return;
-		}
-		if (!near(entity, actionStand, 1.2)) {
-			entity.setPhysicalState(FakePlayerEntity.PhysicalState.STANDING);
-			boolean ok = JobHelpers.moveToChecked(entity, actionStand.getX() + 0.5, actionStand.getY(), actionStand.getZ() + 0.5, 1.0);
-			if (!ok && ++pathFailCount >= MAX_PATH_FAIL) waitForBlocker(level, entity, "lumberjack: cannot reach sapling to bonemeal");
-			return;
-		}
+		if (!approachSapling(level, entity, target, "lumberjack: cannot reach sapling to bonemeal")) return;
 		if (actionCooldown > 0) return;
 		lookAndSwing(entity, target);
 		if (BoneMealItem.growCrop(bonemeal, level, target)) {
 			level.levelEvent(1505, target, 0);
 			entity.markProgress();
 		}
+		actionStand = null;
 		actionCooldown = ACTION_COOLDOWN_TICKS;
 		pathFailCount = 0;
 		phase = Phase.SCANNING;
@@ -898,20 +923,45 @@ public class LumberjackJobExecutor implements JobExecutor {
 		phase = Phase.WAITING_AT_CHEST;
 	}
 
-	private BlockPos findStandNear(ServerLevel level, BlockPos target) {
-		for (Direction dir : Direction.Plane.HORIZONTAL) {
-			BlockPos feet = target.relative(dir);
-			if (canStandAt(level, feet)) return feet;
+	private static Vec3 eyeAtStand(FakePlayerEntity entity, BlockPos feet) {
+		return new Vec3(feet.getX() + 0.5, feet.getY() + entity.getEyeHeight(), feet.getZ() + 0.5);
+	}
+
+	private static boolean canReachAction(ServerLevel level, FakePlayerEntity entity, Vec3 eye, BlockPos target) {
+		Vec3 center = Vec3.atCenterOf(target);
+		if (eye.distanceToSqr(center) > REACH_SQR) return false;
+		BlockHitResult hit = level.clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
+		return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
+	}
+
+	private boolean approachSapling(ServerLevel level, FakePlayerEntity entity, BlockPos target, String blocker) {
+		var navigation = entity.getNavigation();
+		if (canReachAction(level, entity, entity.getEyePosition(), target)) {
+			navigation.stop();
+			return true;
 		}
-		for (Direction dir : Direction.Plane.HORIZONTAL) {
-			BlockPos feet = target.relative(dir).below();
-			if (canStandAt(level, feet)) return feet;
+		if (actionStand == null || !level.hasChunkAt(actionStand) || !canStandAt(level, actionStand)
+				|| !canReachAction(level, entity, eyeAtStand(entity, actionStand), target)) {
+			actionStand = findReachableStand(level, entity, target, true);
 		}
-		for (Direction dir : Direction.Plane.HORIZONTAL) {
-			BlockPos feet = target.relative(dir).above();
-			if (canStandAt(level, feet)) return feet;
+		if (actionStand == null) {
+			waitForBlocker(level, entity, blocker);
+			return false;
 		}
-		return null;
+		entity.setPhysicalState(FakePlayerEntity.PhysicalState.STANDING);
+		if (walkToActionStand(entity)) return false;
+		actionStand = null;
+		if (++pathFailCount >= MAX_PATH_FAIL) waitForBlocker(level, entity, blocker);
+		return false;
+	}
+
+	private boolean walkToActionStand(FakePlayerEntity entity) {
+		// A path to a neighboring square cannot guarantee eye reach or sight.
+		var navigation = entity.getNavigation();
+		var current = navigation.getPath();
+		if (current != null && !current.isDone() && current.canReach() && current.getTarget().equals(actionStand)) return true;
+		var path = navigation.createPath(actionStand, 0);
+		return path != null && path.canReach() && navigation.moveTo(path, 1.0) && !path.isDone();
 	}
 
 	private boolean canStandAt(ServerLevel level, BlockPos feet) {
