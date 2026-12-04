@@ -6,6 +6,8 @@
     "compatibilityLevel": "JAVA_17",
     "mixins": [
         "PlayerInvoker",
+        "MonsterFakeTargetMixin",
+        "SpawnerFakePlayerMixin",
         "PlayerListAccessor",
         "PlayerListPossessionMixin",
         "ServerPlayerPossessionMixin",
@@ -14,8 +16,10 @@
         "EntityStorageAccessor"
     ],
     "client": [
+        "AbstractClientPlayerSkinMixin",
         "AvatarRendererBubbleMixin",
         "AvatarRendererNameMixin",
+        "AvatarRendererSkinMixin",
         "FishingRodCastMixin",
         "PlayerInfoSkinMixin"
     ],
