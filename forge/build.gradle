@@ -95,3 +95,9 @@ publishMods {
         content = "**Fake Players ${project.version}** released for Minecraft ${minecraft_version} (NeoForge)"
     }
 }
+
+
+// Minecraft text literals are UTF-8, including when the Java toolchain uses a Windows code page.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

@@ -56,6 +56,7 @@ public class AIMarkerItem extends Item {
 	private static final String TAG_REGION_A = "RegionA";
 	private static final String TAG_CHEST_SLOT = "ChestSlot";
 	private static final String TAG_GUARD = "GuardWaypoint";
+	private static final String TAG_MINER = "MinerRegion";
 
 	public AIMarkerItem(Properties properties) {
 		super(properties.stacksTo(1));
@@ -74,6 +75,7 @@ public class AIMarkerItem extends Item {
 		tag.putLong(TAG_EXPIRES, now + SESSION_TICKS);
 		if (purpose == PURPOSE_CHEST_PICKER) tag.putByte(TAG_CHEST_SLOT, chestSlot);
 		if (purpose == PURPOSE_WAYPOINT && FPJobs.is(entity.getAIState().jobId(), FPJobs.GUARD)) tag.putBoolean(TAG_GUARD, true);
+		if (purpose == PURPOSE_REGION && FPJobs.is(entity.getAIState().jobId(), FPJobs.MINER)) tag.putBoolean(TAG_MINER, true);
 		stack.setHoverName(Component.literal(purposeLabel(purpose, chestSlot)).withStyle(ChatFormatting.AQUA));
 		return stack;
 	}
@@ -208,18 +210,34 @@ public class AIMarkerItem extends Item {
 				}
 			}
 			case PURPOSE_REGION -> {
+				boolean miner = FPJobs.is(entity.getAIState().jobId(), FPJobs.MINER);
 				if (!tag.contains(TAG_REGION_A)) {
 					tag.putLong(TAG_REGION_A, pos.asLong());
+					tag.putBoolean(TAG_MINER, miner);
 					bumpExpiry(stack, level.getGameTime());
-					player.displayClientMessage(Component.literal("Region corner A set, click another block for B.").withStyle(ChatFormatting.YELLOW), true);
+					String hint = miner
+							? "Region corner A set. Right-click for B, or sneak + right-click to dig to bedrock."
+							: "Region corner A set, click another block for B.";
+					player.displayClientMessage(Component.literal(hint).withStyle(ChatFormatting.YELLOW), true);
 				} else {
 					BlockPos a = BlockPos.of(tag.getLong(TAG_REGION_A));
-					BlockPos b = pos.immutable();
-					entity.mutateAIState(s -> {
-						s.setRegionA(a);
-						s.setRegionB(b);
+					boolean toBedrock = miner && player.isShiftKeyDown();
+					int floor = level.getMinBuildHeight();
+					// Keep the clicked footprint and its higher Y, regardless of which corner was higher.
+					BlockPos start = toBedrock ? new BlockPos(a.getX(), Math.max(a.getY(), pos.getY()), a.getZ()) : a;
+					BlockPos end = toBedrock ? new BlockPos(pos.getX(), floor, pos.getZ()) : pos.immutable();
+					if (miner) entity.resetJobExecutor();
+					boolean saved = entity.mutateAIState(s -> {
+						s.setRegionA(start);
+						s.setRegionB(end);
+						if (miner) s.setJobState(new CompoundTag());
 					});
-					player.displayClientMessage(Component.literal("Region set.").withStyle(ChatFormatting.GREEN), true);
+					if (!saved) {
+						player.displayClientMessage(Component.literal("Could not save region.").withStyle(ChatFormatting.RED), true);
+						return InteractionResult.FAIL;
+					}
+					String message = toBedrock ? "Quarry set to bedrock (floor Y=" + floor + ")." : "Region set.";
+					player.displayClientMessage(Component.literal(message).withStyle(ChatFormatting.GREEN), true);
 					silentlyConsume(player, stack);
 				}
 			}
@@ -366,6 +384,9 @@ public class AIMarkerItem extends Item {
 		};
 		if (!hint.isEmpty()) {
 			tooltip.add(Component.literal(hint).withStyle(ChatFormatting.GRAY));
+			if (purpose == PURPOSE_REGION && tag.getBoolean(TAG_MINER)) {
+				tooltip.add(Component.literal("Sneak + right-click for corner B to dig to bedrock.").withStyle(ChatFormatting.GRAY));
+			}
 			tooltip.add(Component.literal("Sneak + right-click air to cancel.").withStyle(ChatFormatting.DARK_GRAY));
 		}
 	}
