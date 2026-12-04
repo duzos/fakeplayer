@@ -28,24 +28,50 @@ public class GuardJobExecutor implements JobExecutor {
 	private int waitCounter = 0;
 	private int scanCooldown = 0;
 	private int patrolRepathCooldown = 0;
+	private boolean resolvedAssignment;
+	private GuardSquads.Squad assignment;
 
 	@Override
 	public void tick(ServerLevel level, FakePlayerEntity entity) {
-		long[] points = readPatrolPoints(entity.getAIState());
-		if (points.length < 2) {
+		var state = entity.getAIState();
+		var next = state.ownerUUID() == null ? null
+				: GuardSquads.of(level.getServer()).assignment(entity.getUUID(), state.ownerUUID());
+		if (!resolvedAssignment || next != assignment) {
+			if (resolvedAssignment || next != null) {
+				idx = 0;
+				waitCounter = 0;
+				scanCooldown = 0;
+				patrolRepathCooldown = 0;
+				entity.setTarget(null);
+				entity.getNavigation().stop();
+			}
+			resolvedAssignment = true;
+			assignment = next;
+		}
+		int radius = readRadius(state);
+		if (assignment != null && assignment.mode() != GuardSquads.Mode.PATROL) {
+			tickEscort(level, entity, assignment, radius);
+			return;
+		}
+		if (assignment != null && !assignment.dimension().equals(level.dimension().location().toString())) {
+			hold(entity);
+			return;
+		}
+		long[] points = assignment == null ? readPatrolPoints(state) : null;
+		int pointCount = assignment == null ? points.length : assignment.patrol().size();
+		if (pointCount < 2) {
 			entity.getNavigation().stop();
 			return;
 		}
-		if (idx >= points.length) idx = 0;
+		if (idx < 0 || idx >= pointCount) idx = 0;
 
-		BlockPos center = BlockPos.of(points[idx]);
-		int radius = readRadius(entity.getAIState());
+		BlockPos center = BlockPos.of(assignment == null ? points[idx] : assignment.patrol().get(idx));
 
 		LivingEntity target = entity.getTarget();
 		BlockPos guardPos = entity.blockPosition();
 		if (target == null || !target.isAlive() || outOfRadius(target, guardPos, radius)) {
 			if (scanCooldown <= 0) {
-				LivingEntity nearest = findHostile(level, entity, guardPos, radius);
+				LivingEntity nearest = findHostile(level, entity, guardPos, radius, entity);
 				if (nearest != null) entity.setTarget(nearest);
 				else if (target != null) {
 					entity.setTarget(null);
@@ -72,7 +98,7 @@ public class GuardJobExecutor implements JobExecutor {
 				return;
 			}
 			waitCounter = 0;
-			idx = (idx + 1) % points.length;
+			idx = (idx + 1) % pointCount;
 			return;
 		}
 
@@ -81,6 +107,50 @@ public class GuardJobExecutor implements JobExecutor {
 			entity.getNavigation().moveTo(center.getX() + 0.5, center.getY(), center.getZ() + 0.5, SPEED);
 			patrolRepathCooldown = PATROL_REPATH_INTERVAL;
 		}
+	}
+
+	private void tickEscort(ServerLevel level, FakePlayerEntity guard, GuardSquads.Squad squad, int radius) {
+		LivingEntity ward;
+		if (squad.mode() == GuardSquads.Mode.OWNER) {
+			ward = level.getPlayerByUUID(squad.owner());
+		} else {
+			var target = level.getEntity(squad.escort());
+			ward = target instanceof FakePlayerEntity fake && !fake.isVacant() && !fake.isUnreconciled()
+					&& squad.owner().equals(fake.getAIState().ownerUUID()) ? fake : null;
+		}
+		if (ward == null || !ward.isAlive() || ward.isSpectator() || ward == guard) {
+			hold(guard);
+			return;
+		}
+		var target = guard.getTarget();
+		double dist = guard.distanceToSqr(ward);
+		double tether = Math.max(radius, 8) * 2.0;
+		boolean tooFar = dist > tether * tether;
+		if (tooFar || (target != null && (!target.isAlive() || outOfRadius(target, ward.blockPosition(), radius)))) {
+			guard.setTarget(null);
+			guard.getNavigation().stop();
+			target = null;
+		}
+		if (!tooFar && target == null && scanCooldown-- <= 0) {
+			target = findHostile(level, guard, ward.blockPosition(), radius, ward);
+			scanCooldown = RESCAN_INTERVAL;
+			if (target != null) guard.setTarget(target);
+		}
+		if (target != null) return;
+		if (dist <= 9.0) {
+			guard.getNavigation().stop();
+			patrolRepathCooldown = 0;
+			return;
+		}
+		if (patrolRepathCooldown-- <= 0) {
+			guard.getNavigation().moveTo(ward, SPEED);
+			patrolRepathCooldown = PATROL_REPATH_INTERVAL;
+		}
+	}
+
+	private static void hold(FakePlayerEntity entity) {
+		entity.setTarget(null);
+		entity.getNavigation().stop();
 	}
 
 	@Override
@@ -117,14 +187,18 @@ public class GuardJobExecutor implements JobExecutor {
 		return dx * dx + dy * dy + dz * dz > (double) r * r;
 	}
 
-	private static LivingEntity findHostile(ServerLevel level, FakePlayerEntity entity, BlockPos center, int r) {
+	private static LivingEntity findHostile(ServerLevel level, FakePlayerEntity entity, BlockPos center, int r, LivingEntity ward) {
 		AABB box = new AABB(center).inflate(r);
-		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, box, m -> m instanceof Enemy && m.isAlive() && entity.hasLineOfSight(m));
+		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, box, m -> m instanceof Enemy && m.isAlive() && entity.canAttack(m)
+				&& !entity.isAlliedTo(m) && entity.hasLineOfSight(m) && !outOfRadius(m, center, r));
 		LivingEntity nearest = null;
 		double best = Double.MAX_VALUE;
+		boolean foundThreat = false;
 		for (Mob m : mobs) {
+			boolean threat = m.getTarget() == ward;
 			double d = m.distanceToSqr(entity);
-			if (d < best) {
+			if ((!foundThreat && threat) || (threat == foundThreat && d < best)) {
+				foundThreat = threat;
 				best = d;
 				nearest = m;
 			}

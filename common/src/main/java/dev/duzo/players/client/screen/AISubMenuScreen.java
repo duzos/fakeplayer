@@ -50,6 +50,7 @@ public class AISubMenuScreen extends Screen {
 	private static final int PADDING = 14;
 	private static final int TITLE_H = 26;
 	private static final int ROW_H = 18;
+	private static final int MAX_PATROL_POINTS_SHOWN = 4;
 	private static final int BTN_H = 16;
 	private static final int RIGHT_BTN_W = 64;
 	private static final int FILTER_EDIT_W = 58;
@@ -91,6 +92,7 @@ public class AISubMenuScreen extends Screen {
 	private FlatButton sourceButton;
 	private FlatButton teachButton;
 	private FlatButton patrolClearButton;
+	private FlatButton squadsButton;
 	private FlatButton poolButton;
 	private FlatButton requestButton;
 	private EditBox filterEdit;
@@ -114,8 +116,10 @@ public class AISubMenuScreen extends Screen {
 	 * The result lands nowhere near the cursor whenever the panel is shrunk.
 	 */
 	private record Hint(AbstractWidget widget, Component text) {}
+	private record TextHint(int x, int y, int width, String full) {}
 
 	private final List<Hint> hints = new ArrayList<>();
+	private final List<TextHint> textHints = new ArrayList<>();
 
 	private int ownerSectionY;
 	private int behaviourSectionY;
@@ -206,6 +210,10 @@ public class AISubMenuScreen extends Screen {
 		patrolClearButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
 				Component.literal("Clear"), this::clearPatrol);
 		this.addRenderableWidget(patrolClearButton);
+		squadsButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
+				Component.literal("Squads"), () -> Minecraft.getInstance().setScreen(new GuardSquadScreen(this, entity)));
+		this.addRenderableWidget(squadsButton);
+		hints.add(new Hint(squadsButton, Component.literal("Create or manage guard squads.")));
 		filterEdit = new EditBox(this.font, innerLeft + 52, markerSectionY, FILTER_EDIT_W, BTN_H, Component.literal("filter"));
 		filterEdit.setMaxLength(512);
 		filterEdit.setValue(filterText(entity.getAIState()));
@@ -305,6 +313,8 @@ public class AISubMenuScreen extends Screen {
 		sourceButton.visible = false;
 		teachButton.visible = false;
 		patrolClearButton.visible = false;
+		UUID self = Minecraft.getInstance().player == null ? null : Minecraft.getInstance().player.getUUID();
+		squadsButton.visible = FPJobs.is(s.jobId(), FPJobs.GUARD) && self != null && self.equals(s.ownerUUID());
 		filterButton.visible = false;
 		filterEdit.visible = false;
 		filterToggle.visible = false;
@@ -320,7 +330,7 @@ public class AISubMenuScreen extends Screen {
 		int slot = 0;
 		for (JobRow row : rows) {
 			int btnY = markerSectionY + 18 + slot * ROW_H - 4;
-			slot += rowSlots(row);
+			slot += rowSlots(row, s);
 			switch (row) {
 				case WAYPOINT -> place(waypointButton, btnY);
 				case REGION -> place(regionButton, btnY);
@@ -363,10 +373,16 @@ public class AISubMenuScreen extends Screen {
 				}
 			}
 		}
+		if (squadsButton.visible) place(squadsButton, markerSectionY + 18 + slot * ROW_H - 4);
 	}
 
-	private static int rowSlots(JobRow row) {
-		return row == JobRow.SCHEMATIC ? 2 : 1;
+	private static int rowSlots(JobRow row, AIState state) {
+		if (row == JobRow.SCHEMATIC) return 2;
+		if (row != JobRow.PATROL) return 1;
+		int count = GuardJobExecutor.readPatrolPoints(state).length;
+		int details = Math.min(count, MAX_PATROL_POINTS_SHOWN) + (count > MAX_PATROL_POINTS_SHOWN ? 1 : 0);
+		// Each patrol detail is 10px high. Reserve room for it and the next row's button.
+		return Math.max(1, (14 + 10 * details + ROW_H - 1) / ROW_H);
 	}
 
 	private void place(FlatButton b, int y) {
@@ -392,6 +408,7 @@ public class AISubMenuScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics ctx, int mouseX, int mouseY, float partialTick) {
+		textHints.clear();
 		float scale = this.uiScale;
 		int viewW = Math.round(this.width / scale);
 		int viewH = Math.round(this.height / scale);
@@ -426,7 +443,7 @@ public class AISubMenuScreen extends Screen {
 		int slot = 0;
 		for (JobRow row : rows) {
 			int rowY = markerSectionY + 18 + slot * ROW_H;
-			slot += rowSlots(row);
+			slot += rowSlots(row, s);
 			switch (row) {
 				case WAYPOINT -> drawWaypointRow(ctx, x, rowY, s);
 				case REGION -> drawRegionRow(ctx, x, rowY, s);
@@ -466,6 +483,8 @@ public class AISubMenuScreen extends Screen {
 			}
 		}
 
+		if (squadsButton.visible) drawChip(ctx, x + PADDING, markerSectionY + 18 + slot * ROW_H, COL_AQUA, "Guard squads", COL_BODY);
+
 		super.render(ctx, sMouseX, sMouseY, partialTick);
 		ctx.pose().popPose();
 
@@ -478,6 +497,19 @@ public class AISubMenuScreen extends Screen {
 			ctx.renderTooltip(this.font, this.font.split(hint.text(), 180), mouseX, mouseY);
 			return;
 		}
+		for (TextHint hint : textHints) {
+			if (sMouseX >= hint.x() && sMouseX < hint.x() + hint.width()
+					&& sMouseY >= hint.y() && sMouseY < hint.y() + font.lineHeight) {
+				ctx.renderTooltip(font, font.split(Component.literal(hint.full()), 180), mouseX, mouseY);
+				return;
+			}
+		}
+	}
+
+	private String fitLabel(String text, int x, int y, int width) {
+		if (font.width(text) <= width) return text;
+		textHints.add(new TextHint(x, y, width, text));
+		return font.plainSubstrByWidth(text, Math.max(0, width - font.width("…"))) + "…";
 	}
 
 	// Map real cursor coordinates into the scaled panel space so widget hit-testing lines up.
@@ -498,8 +530,11 @@ public class AISubMenuScreen extends Screen {
 
 	private void drawTitle(GuiGraphics ctx, int x, int y) {
 		MutableComponent title = Component.literal("AI").withStyle(s -> s.withColor(TextColor.fromRgb(COL_AQUA & 0xFFFFFF)).withBold(true));
-		String name = entity.getSkinData().name();
-		title.append(Component.literal("  ").append(Component.literal("-  " + name).withStyle(s -> s.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF)))));
+		title.append(Component.literal("  -  ").withStyle(s -> s.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF))));
+		int nameX = x + PADDING + font.width(title);
+		int closeX = x + PANEL_W - PADDING - 14;
+		String name = fitLabel(entity.getSkinData().name(), nameX, y + 9, closeX - nameX - 4);
+		title.append(Component.literal(name).withStyle(s -> s.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF))));
 		ctx.drawString(this.font, title, x + PADDING, y + 9, 0xFFFFFFFF, false);
 	}
 
@@ -578,7 +613,7 @@ public class AISubMenuScreen extends Screen {
 		int dot = count >= 2 ? COL_GREEN : count == 1 ? COL_YELLOW : COL_RED;
 		String text = "Patrol    " + count + " pts, r=" + radius;
 		drawChip(ctx, panelX + PADDING, y, dot, text, count == 0 ? COL_MUTED : COL_BODY);
-		int shown = Math.min(count, 4);
+		int shown = Math.min(count, MAX_PATROL_POINTS_SHOWN);
 		for (int i = 0; i < shown; i++) {
 			BlockPos p = BlockPos.of(points[i]);
 			String point = (i + 1) + ". " + p.getX() + ", " + p.getY() + ", " + p.getZ();
@@ -605,9 +640,11 @@ public class AISubMenuScreen extends Screen {
 
 	private void drawChip(GuiGraphics ctx, int x, int y, int dotColor, String text, int textColor) {
 		ctx.fill(x, y + 3, x + 4, y + 7, dotColor);
+		int textX = x + 10;
+		String label = fitLabel(text, textX, y, Math.max(1, rightBtnX - textX - 4));
 		ctx.drawString(this.font,
-				Component.literal(text).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(textColor & 0xFFFFFF))),
-				x + 10, y, 0xFFFFFFFF, false);
+				Component.literal(label).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(textColor & 0xFFFFFF))),
+				textX, y, 0xFFFFFFFF, false);
 	}
 
 	@Override

@@ -6,6 +6,8 @@
     "compatibilityLevel": "JAVA_17",
     "mixins": [
         "PlayerInvoker",
+        "MonsterFakeTargetMixin",
+        "SpawnerFakePlayerMixin",
         "PlayerListAccessor",
         "PlayerListPossessionMixin",
         "ServerPlayerPossessionMixin",
@@ -16,7 +18,9 @@
     "client": [
         "ItemPropertiesAccessor",
         "PlayerRendererNameMixin",
-        "PlayerInfoSkinMixin"
+        "PlayerInfoSkinMixin",
+        "AbstractClientPlayerSkinMixin",
+        "PlayerRendererSkinMixin"
     ],
     "server": [],
     "injectors": {
