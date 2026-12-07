@@ -18,12 +18,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Chooses a Builder's schematic from the files the server offers, with a spinning preview of the
@@ -38,25 +40,25 @@ public class SchematicPickerScreen extends Screen {
 	private static final int BTN_H = 16;
 	private static final int INFO_H = 34;
 
-	private static final int COL_PANEL = 0xFF11171F;
-	private static final int COL_PANEL_BORDER = 0xFF2A3548;
-	private static final int COL_TITLE_BAR = 0xFF161C24;
-	private static final int COL_ACCENT = 0xFF2EC4FF;
-	private static final int COL_BODY = 0xFFE6EAEF;
-	private static final int COL_MUTED = 0xFF8E97A4;
-	private static final int COL_CELL = 0xFF1B2430;
-	private static final int COL_CELL_HOVER = 0xFF2C3D50;
-	private static final int COL_CELL_PICKED = 0xFF1F4A66;
-	private static final int COL_RED = 0xFFE76060;
+	private static final int COL_PANEL = LedgerTheme.PAPER;
+	private static final int COL_PANEL_BORDER = LedgerTheme.COVER;
+	private static final int COL_TITLE_BAR = LedgerTheme.PAPER_SHADE;
+	private static final int COL_ACCENT = LedgerTheme.ACCENT;
+	private static final int COL_BODY = LedgerTheme.INK;
+	private static final int COL_MUTED = LedgerTheme.MUTED;
+	private static final int COL_CELL = LedgerTheme.CELL;
+	private static final int COL_CELL_HOVER = LedgerTheme.BUTTON_HOVER;
+	private static final int COL_CELL_PICKED = 0xFFCFAC79;
+	private static final int COL_RED = LedgerTheme.RED;
 
 	private static final long TYPING_DEBOUNCE_MILLIS = 400;
 	/** Above the server's own 250 ms floor, so a request is never the one it silently drops. */
 	private static final long MIN_REQUEST_GAP_MILLIS = 300;
 	private static final long REQUEST_TIMEOUT_MILLIS = 3000;
 	private static final long DEGREES_PER_SECOND = 20;
-	private static final long DOUBLE_CLICK_MILLIS = 250;
+	private static final int BIG_MODEL = 8000;
 
-	private record Preview(SchematicPreviewModel model, String error) {}
+	private record Preview(@Nullable SchematicPreviewModel model, String error) {}
 
 	private final AISubMenuScreen parent;
 	private final FakePlayerEntity entity;
@@ -72,7 +74,7 @@ public class SchematicPickerScreen extends Screen {
 	private boolean listLoaded;
 	private boolean listTruncated;
 	private String filter = "";
-	private String selected;
+	private @Nullable String selected;
 	private int scroll;
 
 	private static final int CACHE_SIZE = 16;
@@ -86,7 +88,7 @@ public class SchematicPickerScreen extends Screen {
 	private long lastClickAt;
 	private String wanted = "";
 	private long wantedAt;
-	private String inflight;
+	private @Nullable String inflight;
 	private long inflightSince;
 	private long lastSent;
 
@@ -146,13 +148,13 @@ public class SchematicPickerScreen extends Screen {
 		int searchY = contentTop;
 		listY = searchY + BTN_H + 4;
 		listH = Math.max(ROW_H, contentBottom - listY);
-		previewX = listX + LIST_W + 8;
+		previewX = listX + LIST_W + 15;
 		previewY = contentTop;
 		previewW = Math.max(40, panelX + panelW - PADDING - previewX);
 		previewH = Math.max(40, contentBottom - contentTop - INFO_H);
 
 		String typed = search == null ? initial : search.getValue();
-		search = new EditBox(this.font, listX, searchY, LIST_W, BTN_H, Component.literal("schematic"));
+		search = new LedgerTheme.Field(this.font, listX, searchY, LIST_W, BTN_H, Component.literal("schematic"));
 		search.setMaxLength(BuilderParams.MAX_NAME);
 		search.setHint(Component.literal("Search or type a name"));
 		search.setValue(typed);
@@ -160,8 +162,8 @@ public class SchematicPickerScreen extends Screen {
 		this.addRenderableWidget(search);
 
 		confirmButton = new FlatButton(panelX + panelW - PADDING - 70, buttonY, 70, BTN_H,
-				Component.literal("Confirm"), this::confirm).bold()
-				.withBg(0xFF1B3A28, 0xFF265A3A).withBorder(0xFF2F5A40, 0xFF54E08C);
+				Component.literal("Confirm"), this::confirm).bold().withText(LedgerTheme.CREAM,LedgerTheme.CREAM)
+				.withBg(LedgerTheme.ACCENT, LedgerTheme.DARK_HOVER).withBorder(LedgerTheme.ACCENT, LedgerTheme.DARK_HOVER);
 		this.addRenderableWidget(confirmButton);
 		cancelButton = new FlatButton(confirmButton.getX() - 4 - 60, buttonY, 60, BTN_H,
 				Component.literal("Cancel"), this::onClose);
@@ -182,7 +184,7 @@ public class SchematicPickerScreen extends Screen {
 		if (at >= 0) scroll = clampScroll(at - visibleRows() / 2);
 	}
 
-	public void onPreview(String name, SchematicPreview.Data data, String error, boolean busy) {
+	public void onPreview(String name, SchematicPreview.@Nullable Data data, String error, boolean busy) {
 		if (name.equals(inflight)) inflight = null;
 		if (busy) {
 			// not an answer: leave it uncached and let tick() ask again once the gap has passed
@@ -286,14 +288,14 @@ public class SchematicPickerScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(double mouseX,double mouseY,int button) {
 		if (button == 0 && mouseX >= listX && mouseX < listX + LIST_W
 				&& mouseY >= listY && mouseY < listY + visibleRows() * ROW_H) {
 			int row = scroll + (int) ((mouseY - listY) / ROW_H);
 			if (row < shown.size()) {
 				selected = shown.get(row);
 				long now = System.currentTimeMillis();
-				boolean again = row == lastClickRow && now - lastClickAt <= DOUBLE_CLICK_MILLIS;
+				boolean again = lastClickRow == row && now - lastClickAt <= 250;
 				lastClickRow = row;
 				lastClickAt = now;
 				if (again) confirm();
@@ -324,12 +326,9 @@ public class SchematicPickerScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics ctx, int mouseX, int mouseY, float partialTick) {
-		ctx.fill(0, 0, this.width, this.height, 0xA0050709);
-		ctx.fill(panelX - 2, panelY - 2, panelX + panelW + 2, panelY + panelH + 2, 0xFF000000);
-		ctx.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, COL_PANEL_BORDER);
-		ctx.fill(panelX, panelY, panelX + panelW, panelY + panelH, COL_PANEL);
-		ctx.fill(panelX, panelY, panelX + panelW, panelY + TITLE_H, COL_TITLE_BAR);
-		ctx.fill(panelX + PADDING, panelY + TITLE_H - 1, panelX + panelW - PADDING, panelY + TITLE_H, COL_ACCENT);
+		ctx.fill(0, 0, this.width, this.height, LedgerTheme.SCRIM);
+		LedgerTheme.spread(ctx,panelX,panelY,panelW,panelH,previewX-panelX-4,true);
+		LedgerTheme.field(ctx,search);
 		ctx.drawString(this.font, Component.literal("Choose schematic")
 				.withStyle(s -> s.withColor(TextColor.fromRgb(COL_ACCENT & 0xFFFFFF)).withBold(true)),
 				panelX + PADDING, panelY + 8, 0xFFFFFFFF, false);
@@ -362,7 +361,9 @@ public class SchematicPickerScreen extends Screen {
 			ctx.drawString(this.font, label, listX + 3, y + 2, COL_BODY, false);
 			if (over && !label.equals(name)) hoveredFull = name;
 		}
-		if (hoveredFull != null) this.setTooltipForNextRenderPass(Component.literal(hoveredFull));
+		if (hoveredFull != null) {
+			this.setTooltipForNextRenderPass(Component.literal(hoveredFull));
+		}
 		if (shown.isEmpty()) {
 			String note = !listLoaded ? "Loading..."
 					: names.isEmpty() ? "No schematic files found" : "No match: Confirm uses the typed name";
@@ -376,7 +377,7 @@ public class SchematicPickerScreen extends Screen {
 	}
 
 	private void drawPreview(GuiGraphics ctx) {
-		ctx.fill(previewX, previewY, previewX + previewW, previewY + previewH, 0xFF0B1016);
+		ctx.fill(previewX, previewY, previewX + previewW, previewY + previewH, LedgerTheme.PAPER_SHADE);
 		String name = previewName();
 		int infoY = previewY + previewH + 4;
 		if (name.isEmpty()) {
@@ -408,25 +409,22 @@ public class SchematicPickerScreen extends Screen {
 		int y = infoY + 10;
 		y = drawWrapped(ctx, muted(model.sizeX() + " x " + model.sizeY() + " x " + model.sizeZ()
 				+ ", " + model.total() + " blocks"), y);
-		if (model.truncated() || model.simplified()) {
-			String note = model.truncated()
-					? "Shows " + model.carried() + " of " + model.total() + " blocks" + (model.simplified() ? ", simplified" : "")
-					: "Simplified preview";
-			drawWrapped(ctx, Component.literal(note).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xE7C44F))), y);
+		if (model.truncated()) {
+			drawWrapped(ctx, Component.literal("Shows " + model.carried() + " of " + model.total() + " blocks")
+					.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(LedgerTheme.WARN & 0xFFFFFF))), y);
 		}
 		if (model.visible() == 0) {
 			centered(ctx, muted("Nothing to show"), previewY + previewH / 2 - 4);
 			return;
 		}
-		// drawn from scratch every frame here, so the spin is continuous rather than stepped
-		float angle = (System.currentTimeMillis() - openedAt) * DEGREES_PER_SECOND / 1000f % 360f;
+		// coarse steps cap how often the texture is redrawn: 10 a second, or 5 for a big model
+		int step = model.visible() > BIG_MODEL ? 4 : 2;
+		int angle = (int) ((System.currentTimeMillis() - openedAt) * DEGREES_PER_SECOND / 1000 % 360) / step * step;
 		SchematicPreviewRenderer.render(ctx, model, angle, previewX, previewY, previewX + previewW, previewY + previewH);
 	}
 
 	private int drawWrapped(GuiGraphics ctx, Component text, int y) {
-		int bottom = previewY + previewH + INFO_H;
 		for (FormattedCharSequence line : this.font.split(text, previewW)) {
-			if (y + 10 > bottom) break;
 			ctx.drawString(this.font, line, previewX, y, 0xFFFFFFFF, false);
 			y += 10;
 		}
