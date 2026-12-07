@@ -21,8 +21,8 @@ import java.util.UUID;
 /** A read-only client view of squads; changes are always confirmed by the server. */
 public final class GuardSquadScreen extends Screen {
 	private static final int W = 330, H = 255, PAGE_SIZE = 4;
-	private static final int PANEL = 0xFF11171F, BORDER = 0xFF2A3548, TITLE = 0xFF161C24;
-	private static final int WHITE = 0xFFE6EAEF, MUTED = 0xFFA2ACBA, CYAN = 0xFF55EAFF, RED = 0xFFFF8A8A;
+	private static final int PANEL = LedgerTheme.PAPER, BORDER = LedgerTheme.COVER, TITLE = LedgerTheme.PAPER_SHADE;
+	private static final int WHITE = LedgerTheme.INK, MUTED = LedgerTheme.MUTED, CYAN = LedgerTheme.ACCENT, RED = LedgerTheme.RED;
 	private enum Tab { SQUADS, MEMBERS, CREATE, ADD, PATROL, ESCORT }
 	private record Row(String name, String info, String label, boolean enabled, Runnable press) {}
 	private record TextHint(int x, int y, int width, String full) {}
@@ -135,7 +135,7 @@ public final class GuardSquadScreen extends Screen {
 
 		switch (tab) {
 			case CREATE -> {
-				nameBox = new EditBox(font, x + 94, y + 81, 224, 16, Component.literal("Squad name"));
+				nameBox = new LedgerTheme.Field(font, x + 94, y + 81, 224, 16, Component.literal("Squad name"));
 				nameBox.setMaxLength(24);
 				nameBox.setValue(name);
 				nameBox.setResponder(value -> name = value);
@@ -208,7 +208,7 @@ public final class GuardSquadScreen extends Screen {
 		return switch (tab) {
 			case SQUADS -> rows.isEmpty() ? "No squads yet. Click Create to start one." : "Open a squad to manage its guards.";
 			case CREATE -> "Create a squad with one nearby unassigned guard.";
-			case MEMBERS -> "Start each guard’s job in its AI menu.";
+			case MEMBERS -> "Start each guard’s job in its Jobs menu.";
 			case ADD -> "Choose an unassigned guard within 12 blocks.";
 			case PATROL -> "Pick a nearby guard with 2 or more patrol points.";
 			case ESCORT -> "Choose one of your nearby fakes outside this squad.";
@@ -219,11 +219,10 @@ public final class GuardSquadScreen extends Screen {
 		textHints.clear();
 		g.pose().pushPose();
 		g.pose().scale(scale, scale, 1.0F);
-		g.fill(0, 0, Math.round(width / scale), Math.round(height / scale), 0xA0050709);
-		g.fill(x - 1, y - 1, x + W + 1, y + H + 1, BORDER);
-		g.fill(x, y, x + W, y + H, PANEL);
-		g.fill(x, y, x + W, y + 28, TITLE);
-		g.fill(x + 12, y + 27, x + 318, y + 28, 0xFF2EC4FF);
+		g.fill(0, 0, Math.round(width / scale), Math.round(height / scale), LedgerTheme.SCRIM);
+		LedgerTheme.leaf(g,x,y,W,H);
+		g.fill(x+12,y+27,x+318,y+28,LedgerTheme.RULE);
+		LedgerTheme.field(g,nameBox);
 		g.drawString(font, title, x + 12, y + 10, CYAN, false);
 		if (data != null && data.allowed()) {
 			draw(g, hasSquad() ? selected() + "  /  " + data.mode() + (data.escort().isBlank() ? "" : ": " + data.escort()) : "No squad selected", 12, 59, 306, WHITE);
@@ -236,7 +235,7 @@ public final class GuardSquadScreen extends Screen {
 			for (int i = 0; i < PAGE_SIZE && page * PAGE_SIZE + i < rows.size(); i++) {
 				Row row = rows.get(page * PAGE_SIZE + i);
 				int yy = 113 + 22 * i;
-				g.fill(x + 12, y + yy, x + 318, y + yy + 18, 0xFF1C2531);
+				g.fill(x + 12, y + yy, x + 318, y + yy + 18, LedgerTheme.PAPER_SHADE);
 				draw(g, row.name(), 17, yy + 5, 131, WHITE, true);
 				draw(g, row.info(), 151, yy + 5, 91, MUTED);
 			}
