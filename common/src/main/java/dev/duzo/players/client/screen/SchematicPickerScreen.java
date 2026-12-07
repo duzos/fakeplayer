@@ -184,7 +184,7 @@ public class SchematicPickerScreen extends Screen {
 		if (at >= 0) scroll = clampScroll(at - visibleRows() / 2);
 	}
 
-	public void onPreview(String name, SchematicPreview.@Nullable Data data, String error, boolean busy) {
+	public void onPreview(String name, @Nullable SchematicPreview.Data data, String error, boolean busy) {
 		if (name.equals(inflight)) inflight = null;
 		if (busy) {
 			// not an answer: leave it uncached and let tick() ask again once the gap has passed
