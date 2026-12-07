@@ -1,0 +1,23 @@
+Fake Players gallery refresh — staging only
+Captured in Minecraft 1.21.11 Fabric with the approved UI build.
+Nothing has been uploaded or removed from either gallery.
+
+01-management.png
+  Modrinth: “Management GUI”
+  CurseForge: “Screenshot 2026-06-22 160758.png”
+  Suggested caption: Inspect a worker’s equipment and inventory, change its appearance, or manage jobs.
+
+02-jobs.png
+  Modrinth: “AI Sub-menu”
+  CurseForge: “Screenshot 2026-06-22 160706.png”
+  Suggested caption: Assign a job, mark a work area, and set filters before starting. Shown: Miner.
+
+03-schematic.png
+  Modrinth: “Schematic Picker”
+  Suggested caption: Pick a schematic and check its 3D preview before assigning it. Shown: plains_medium_house.
+
+04-builder.png
+  Modrinth: “Builder Menu”
+  Suggested caption: Choose a schematic, set a build anchor, and mark the Builder’s pickup chest.
+
+Do not replace gameplay-only shots, recipe shots, logo, or the in-world Skin Example as part of this pass.

@@ -17,6 +17,7 @@
     ],
     "client": [
         "AbstractClientPlayerSkinMixin",
+        "FolioSlotPosition",
         "AvatarRendererBubbleMixin",
         "AvatarRendererNameMixin",
         "AvatarRendererSkinMixin",
