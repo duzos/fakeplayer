@@ -8,6 +8,7 @@ import dev.duzo.players.network.c2s.BondPacketC2S;
 import dev.duzo.players.network.c2s.ClearPatrolPacketC2S;
 import dev.duzo.players.network.c2s.CustomBindStatePacketC2S;
 import dev.duzo.players.network.c2s.CyclePosePacketC2S;
+import dev.duzo.players.network.c2s.SelectPhysicalStatePacketC2S;
 import dev.duzo.players.network.c2s.OpenFakeMenuPacketC2S;
 import dev.duzo.players.network.c2s.GiveAIMarkerPacketC2S;
 import dev.duzo.players.network.c2s.LearnRecipePacketC2S;
@@ -44,6 +45,7 @@ public class PlayersNetwork {
 		Network.registerPacket(SetFakePlayerNamePacketC2S.LOCATION, SetFakePlayerNamePacketC2S.class, SetFakePlayerNamePacketC2S::encode, SetFakePlayerNamePacketC2S::decode, SetFakePlayerNamePacketC2S::handle);
 		Network.registerPacket(ApplyFakePlayerSkinPacketC2S.LOCATION, ApplyFakePlayerSkinPacketC2S.class, ApplyFakePlayerSkinPacketC2S::encode, ApplyFakePlayerSkinPacketC2S::decode, ApplyFakePlayerSkinPacketC2S::handle);
 		Network.registerPacket(CyclePosePacketC2S.LOCATION, CyclePosePacketC2S.class, CyclePosePacketC2S::encode, CyclePosePacketC2S::decode, CyclePosePacketC2S::handle);
+		Network.registerPacket(SelectPhysicalStatePacketC2S.LOCATION, SelectPhysicalStatePacketC2S.class, SelectPhysicalStatePacketC2S::encode, SelectPhysicalStatePacketC2S::decode, SelectPhysicalStatePacketC2S::handle);
 		Network.registerPacket(ToggleFakePlayerFlagPacketC2S.LOCATION, ToggleFakePlayerFlagPacketC2S.class, ToggleFakePlayerFlagPacketC2S::encode, ToggleFakePlayerFlagPacketC2S::decode, ToggleFakePlayerFlagPacketC2S::handle);
 		Network.registerPacket(UploadSkinPacketC2S.LOCATION, UploadSkinPacketC2S.class, UploadSkinPacketC2S::encode, UploadSkinPacketC2S::decode, UploadSkinPacketC2S::handle);
 		Network.registerPacket(RequestSkinDataPacketC2S.LOCATION, RequestSkinDataPacketC2S.class, RequestSkinDataPacketC2S::encode, RequestSkinDataPacketC2S::decode, RequestSkinDataPacketC2S::handle);

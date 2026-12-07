@@ -32,7 +32,7 @@ import java.util.List;
  */
 public class QuartermasterStockScreen extends Screen {
 	private static final int PANEL_W = 200;
-	private static final int PANEL_H = 238;
+	private static final int PANEL_H = 256;
 	private static final int PADDING = 12;
 	private static final int TITLE_H = 24;
 	private static final int CELL = 18;
@@ -40,17 +40,17 @@ public class QuartermasterStockScreen extends Screen {
 	private static final int ROWS = 6;
 	private static final int PER_PAGE = COLS * ROWS;
 
-	private static final int COL_PANEL = 0xFF11171F;
-	private static final int COL_PANEL_BORDER = 0xFF2A3548;
-	private static final int COL_TITLE_BAR = 0xFF161C24;
-	private static final int COL_ACCENT = 0xFF2EC4FF;
-	private static final int COL_BODY = 0xFFE6EAEF;
-	private static final int COL_MUTED = 0xFF8E97A4;
-	private static final int COL_CELL = 0xFF1B2430;
-	private static final int COL_CELL_HOVER = 0xFF2C3D50;
-	private static final int COL_GREEN = 0xFF54E08C;
-	private static final int COL_YELLOW = 0xFFE7C44F;
-	private static final int COL_RED = 0xFFE76060;
+	private static final int COL_PANEL = LedgerTheme.PAPER;
+	private static final int COL_PANEL_BORDER = LedgerTheme.COVER;
+	private static final int COL_TITLE_BAR = LedgerTheme.PAPER_SHADE;
+	private static final int COL_ACCENT = LedgerTheme.ACCENT;
+	private static final int COL_BODY = LedgerTheme.INK;
+	private static final int COL_MUTED = LedgerTheme.MUTED;
+	private static final int COL_CELL = LedgerTheme.CELL;
+	private static final int COL_CELL_HOVER = LedgerTheme.BUTTON_HOVER;
+	private static final int COL_GREEN = LedgerTheme.GREEN;
+	private static final int COL_YELLOW = LedgerTheme.WARN;
+	private static final int COL_RED = LedgerTheme.RED;
 
 	private static final int PENDING_ROWS = 3;
 	private static final int PENDING_H = 12;
@@ -62,6 +62,7 @@ public class QuartermasterStockScreen extends Screen {
 	private List<StockListPacketS2C.Entry> stock;
 	private int total;
 	private List<StockListPacketS2C.Pending> pending;
+	private final AISubMenuScreen parent;
 	private int sinceRefresh;
 	private int page;
 	private float uiScale = 1f;
@@ -70,12 +71,19 @@ public class QuartermasterStockScreen extends Screen {
 	private FlatButton refresh;
 
 	public QuartermasterStockScreen(FakePlayerEntity entity, List<StockListPacketS2C.Entry> stock,
-	                                int total, List<StockListPacketS2C.Pending> pending) {
+	                                int total, List<StockListPacketS2C.Pending> pending, AISubMenuScreen parent) {
 		super(Component.literal("Storeroom"));
+		this.parent = parent;
 		this.entity = entity;
 		this.stock = List.copyOf(stock);
 		this.total = total;
 		this.pending = List.copyOf(pending);
+	}
+
+	@Override
+	public void onClose() {
+		if (parent != null) Minecraft.getInstance().setScreen(parent);
+		else super.onClose();
 	}
 
 	@Override
@@ -91,7 +99,7 @@ public class QuartermasterStockScreen extends Screen {
 	protected void init() {
 		super.init();
 		if (entity == null) {
-			Minecraft.getInstance().setScreen(null);
+			onClose();
 			return;
 		}
 		this.uiScale = Math.min(1.0F, Math.min((float) this.width / (PANEL_W + 16), (float) this.height / (PANEL_H + 16)));
@@ -153,7 +161,7 @@ public class QuartermasterStockScreen extends Screen {
 		// the quartermaster can stop being one while this is open, at which point every click would
 		// be silently swallowed by the server-side guards. Close instead of pretending to work.
 		if (entity == null || entity.isRemoved() || !FPJobs.is(entity.getAIState().jobId(), FPJobs.QUARTERMASTER)) {
-			Minecraft.getInstance().setScreen(null);
+			onClose();
 			return;
 		}
 		if (++sinceRefresh >= REFRESH_TICKS) refresh();
@@ -170,15 +178,12 @@ public class QuartermasterStockScreen extends Screen {
 		ctx.pose().pushMatrix();
 		ctx.pose().scale(scale, scale);
 
-		ctx.fill(0, 0, viewW, viewH, 0xA0050709);
+		ctx.fill(0, 0, viewW, viewH, LedgerTheme.SCRIM);
 		int x = (viewW - PANEL_W) / 2;
 		int y = (viewH - PANEL_H) / 2;
 
-		ctx.fill(x - 2, y - 2, x + PANEL_W + 2, y + PANEL_H + 2, 0xFF000000);
-		ctx.fill(x - 1, y - 1, x + PANEL_W + 1, y + PANEL_H + 1, COL_PANEL_BORDER);
-		ctx.fill(x, y, x + PANEL_W, y + PANEL_H, COL_PANEL);
-		ctx.fill(x, y, x + PANEL_W, y + TITLE_H, COL_TITLE_BAR);
-		ctx.fill(x + PADDING, y + TITLE_H - 1, x + PANEL_W - PADDING, y + TITLE_H, COL_ACCENT);
+		LedgerTheme.leaf(ctx,x,y,PANEL_W,PANEL_H);
+		ctx.fill(x+PADDING,y+TITLE_H-1,x+PANEL_W-PADDING,y+TITLE_H,LedgerTheme.RULE);
 
 		MutableComponent title = Component.literal("Storeroom")
 				.withStyle(s -> s.withColor(TextColor.fromRgb(COL_ACCENT & 0xFFFFFF)).withBold(true));
@@ -198,7 +203,8 @@ public class QuartermasterStockScreen extends Screen {
 			int cx = gridX + (i % COLS) * CELL;
 			int cy = gridY + (i / COLS) * CELL;
 			boolean over = sMouseX >= cx && sMouseX < cx + CELL - 1 && sMouseY >= cy && sMouseY < cy + CELL - 1;
-			ctx.fill(cx, cy, cx + CELL - 1, cy + CELL - 1, over && i < shown.size() ? COL_CELL_HOVER : COL_CELL);
+			LedgerTheme.slot(ctx,cx+1,cy+1);
+			if (over && i<shown.size()) ctx.fill(cx+1,cy+1,cx+17,cy+17,COL_CELL_HOVER);
 			if (i >= shown.size()) continue;
 			StockListPacketS2C.Entry entry = shown.get(i);
 			ItemStack stack = stackOf(entry);
@@ -209,12 +215,12 @@ public class QuartermasterStockScreen extends Screen {
 		}
 
 		if (stock.isEmpty()) {
-			String none = "Nothing pooled. Mark some containers first.";
+			String none = "No stock. Mark a container.";
 			ctx.drawString(this.font, Component.literal(none)
 							.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(COL_MUTED & 0xFFFFFF))),
 					x + PADDING, gridY + 4, 0xFFFFFFFF, false);
 		} else {
-			String hint = "Click: stack, shift: one, ctrl: all";
+			String hint = "Click stack · Shift one · Ctrl all";
 			ctx.drawString(this.font, Component.literal(hint)
 							.withStyle(Style.EMPTY.withColor(TextColor.fromRgb(COL_MUTED & 0xFFFFFF))),
 					x + PADDING, gridY + ROWS * CELL + 6, 0xFFFFFFFF, false);
