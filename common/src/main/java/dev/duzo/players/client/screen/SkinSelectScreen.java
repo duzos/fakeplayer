@@ -1,23 +1,20 @@
 package dev.duzo.players.client.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import commonnetwork.api.Network;
 import dev.duzo.players.Constants;
-import dev.duzo.players.PlayersCommon;
 import dev.duzo.players.api.LocalSkinStore;
 import dev.duzo.players.api.SkinGrabber;
 import dev.duzo.players.entities.FakePlayerEntity;
 import dev.duzo.players.network.c2s.SetSkinKeyPacketC2S;
 import dev.duzo.players.network.c2s.UploadSkinPacketC2S;
-import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.tinyfd.TinyFileDialogs;
@@ -27,30 +24,30 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class SkinSelectScreen extends Screen {
-	private static final ResourceLocation TEXTURE = PlayersCommon.id("textures/gui/select.png");
-	private static final Component HINT = Component.literal("shift = info").withStyle(ChatFormatting.WHITE, ChatFormatting.ITALIC);
+	private static final int W=258,H=192;
 	private final FakePlayerEntity target;
-	int bgHeight = 138;
-	int bgWidth = 216;
-	int left, top;
+	private final FakePlayerInventoryScreen parent;
+	private int left,top;
 	private FakePlayerEntity render;
 	private int index;
 	private int sizeCache;
 	private String selectedSkin;
-	private boolean wasDownloading;
 	private String uploadStatus;
 	private long uploadStatusUntil;
-	private PlainTextButton prevButton;
-	private PlainTextButton nextButton;
-	private PlainTextButton selectButton;
-	private PlainTextButton uploadButton;
+	private FlatButton prevButton;
+	private FlatButton nextButton;
+	private FlatButton selectButton;
+	private FlatButton uploadButton;
 
-	public SkinSelectScreen(FakePlayerEntity target) {
-		super(Component.literal("Skin Selection"));
+	public SkinSelectScreen(FakePlayerEntity target) { this(target,null); }
+
+	public SkinSelectScreen(FakePlayerEntity target,FakePlayerInventoryScreen parent) {
+		super(Component.literal("Skin gallery"));
 		this.target = target;
-		this.render = new FakePlayerEntity(target.level());
+		this.parent = parent;
+		this.render = target == null ? null : new FakePlayerEntity(target.level());
 
-		this.index = SkinGrabber.INSTANCE.getAllKeys().indexOf(target.getSkinData().key());
+		this.index = SkinGrabber.INSTANCE.getAllKeys().indexOf(target == null ? "" : target.getSkinData().key());
 		this.updateSelectedSkin();
 
 		sizeCache = SkinGrabber.INSTANCE.getAllKeys().size();
@@ -67,89 +64,77 @@ public class SkinSelectScreen extends Screen {
 
 	@Override
 	protected void init() {
-		this.top = (this.height - this.bgHeight) / 2;
-		this.left = (this.width - this.bgWidth) / 2;
-
 		super.init();
-
-		this.prevButton = new PlainTextButton((width / 2 - 30), (height / 2 + 12),
-				this.font.width("<"), 10, Component.literal("<"), button -> this.previousSkin(), this.font);
-		this.nextButton = new PlainTextButton((width / 2 + 25), (height / 2 + 12),
-				this.font.width(">"), 10, Component.literal(">"), button -> this.nextSkin(), this.font);
-		this.selectButton = new PlainTextButton((width / 2 - this.font.width(Component.literal("SELECT")) / 2), (height / 2 + 12),
-				this.font.width(Component.literal("SELECT")), 10, Component.literal("SELECT"), button -> this.selectSkin(), this.font);
-		this.addRenderableWidget(this.prevButton);
-		this.addRenderableWidget(this.nextButton);
-		this.addRenderableWidget(this.selectButton);
-
-		Component upload = Component.literal("UPLOAD");
-		this.uploadButton = new PlainTextButton((width / 2 - this.font.width(upload) / 2), (top + bgHeight - 26),
-				this.font.width(upload), 10, upload, button -> this.uploadSkin(), this.font);
-		this.addRenderableWidget(this.uploadButton);
-
-		applyTooltips();
+		if (target==null) { onClose();return; }
+		left=(width-W)/2;top=(height-H)/2;
+		prevButton=addRenderableWidget(new FlatButton(left+143,top+161,18,18,Component.literal("<"),this::previousSkin));
+		nextButton=addRenderableWidget(new FlatButton(left+226,top+161,18,18,Component.literal(">"),this::nextSkin));
+		selectButton=addRenderableWidget(new FlatButton(left+14,top+76,102,20,Component.literal("Use this skin"),this::selectSkin)
+				.withBg(LedgerTheme.ACCENT,LedgerTheme.DARK_HOVER).withText(LedgerTheme.CREAM,LedgerTheme.CREAM));
+		uploadButton=addRenderableWidget(new FlatButton(left+14,top+102,102,18,Component.literal("Import PNG"),this::uploadSkin));
+		addRenderableWidget(new FlatButton(left+14,top+151,102,18,Component.literal("Back"),this::onClose));
+		prevButton.setTooltip(Tooltip.create(Component.literal("Previous available skin")));
+		nextButton.setTooltip(Tooltip.create(Component.literal("Next available skin")));
+		selectButton.setTooltip(Tooltip.create(Component.literal("Apply the previewed skin")));
+		uploadButton.setTooltip(Tooltip.create(Component.literal("Import a 64×64 or 64×32 PNG (up to 32 KB)")));
+		updateButtons();
 	}
 
-	@Override
-	public void tick() {
+	private void updateButtons() {
+		boolean ready=selectedSkin!=null;
+		prevButton.active=ready&&index>0;
+		nextButton.active=ready&&index+1<sizeCache;
+		selectButton.active=ready;
+	}
+
+	@Override public void tick() {
 		super.tick();
-		applyTooltips();
+		if (target==null || prevButton==null) return;
+		int size=SkinGrabber.INSTANCE.getAllKeys().size();
+		if (size!=sizeCache || selectedSkin==null && size>0) {
+			if (selectedSkin!=null) index=SkinGrabber.INSTANCE.getAllKeys().indexOf(selectedSkin);
+			sizeCache=size;
+			updateSelectedSkin();
+		}
+		updateButtons();
 	}
 
-	private void applyTooltips() {
-		boolean shift = hasShiftDown();
-		setTip(this.prevButton, shift, "Cycle back through downloaded trending skins.");
-		setTip(this.nextButton, shift, "Cycle forward through downloaded trending skins.");
-		setTip(this.selectButton, shift, "Apply the highlighted trending skin to the fake player.");
-		setTip(this.uploadButton, shift, "Pick a 64x64 or 64x32 png up to 32 kb from your computer and apply it. Op-only by default.");
-	}
-
-	private static void setTip(AbstractWidget widget, boolean shift, String longText) {
-		if (widget == null) return;
-		widget.setTooltip(shift ? Tooltip.create(Component.literal(longText)) : null);
+	@Override public void onClose() {
+		var mc=Minecraft.getInstance();
+		if (parent!=null && mc.player!=null && mc.player.containerMenu==parent.getMenu()
+				&& parent.getMenu().stillValid(mc.player)) mc.setScreen(parent);
+		else super.onClose();
 	}
 
 	@Override
-	public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-		this.drawBackground(context);
-
-		Component currentText = Component.literal("Downloading skins...");
-		if (SkinGrabber.INSTANCE.hasDownloads() || this.getSelectedSkin() == null) {
-			context.drawString(this.font, currentText, (int) (left + (bgWidth * 0.5f)) - this.font.width(currentText) / 2,
-					(int) (top + (bgHeight * 0.5)), 0xffffff, true);
-
-			currentText = Component.literal(SkinGrabber.INSTANCE.getDownloadsRemaining() + " skins remaining");
-			context.drawString(this.font, currentText, (int) (left + (bgWidth * 0.5f)) - this.font.width(currentText) / 2,
-					(int) (top + (bgHeight * 0.65)), 0xffffff, true);
-
-			wasDownloading = true;
-			return;
+	public void render(GuiGraphics context,int mouseX,int mouseY,float delta) {
+		context.fill(0,0,width,height,LedgerTheme.SCRIM);
+		LedgerTheme.spread(context,left,top,W,H,129,false);
+		context.drawString(font,"Skin gallery",left+14,top+18,LedgerTheme.INK,false);
+		context.fill(left+14,top+31,left+116,top+32,LedgerTheme.RULE);
+		int px=left+143,py=top+28,pw=101,ph=118;
+		context.fill(px,py,px+pw,py+ph,LedgerTheme.CELL);
+		context.fill(px+6,py+ph-12,px+pw-6,py+ph-11,LedgerTheme.RULE);
+		if (selectedSkin!=null && render!=null) {
+			renderSkin(context,px+5,py+8,px+pw-5,py+ph-8,mouseX,mouseY,selectedSkin);
+			String url=SkinGrabber.INSTANCE.getUrl(selectedSkin);
+			String label=LocalSkinStore.isLocalUrl(url)
+					? (selectedSkin.equals(target.getSkinData().key()) ? "Current skin" : "Imported PNG")
+					: selectedSkin;
+			centered(context,label,px,top+151,pw,LedgerTheme.INK);
+			centered(context,(index+1)+" / "+sizeCache,px+20,top+166,pw-40,LedgerTheme.MUTED);
+		} else {
+			centered(context,SkinGrabber.INSTANCE.hasDownloads()?"Loading skins…":"No cached skins",px,py+50,pw,LedgerTheme.INK);
 		}
-
-		if (wasDownloading) {
-			this.index = SkinGrabber.INSTANCE.getAllKeys().indexOf(this.getSelectedSkin());
-			this.sizeCache = SkinGrabber.INSTANCE.getAllKeys().size();
+		if (uploadStatus!=null && System.currentTimeMillis()<uploadStatusUntil) {
+			context.drawWordWrap(font,Component.literal(uploadStatus),left+14,top+127,102,LedgerTheme.RED);
 		}
+		super.render(context,mouseX,mouseY,delta);
+	}
 
-		super.render(context, mouseX, mouseY, delta);
-
-		currentText = Component.literal(this.getSelectedSkin().length() > 11 ? this.getSelectedSkin().substring(0, 11) : this.getSelectedSkin());
-		context.drawString(this.font, currentText, (int) (left + (bgWidth * 0.5f)) - this.font.width(currentText) / 2,
-				(int) (top + (bgHeight * 0.5)), 0xffffff, true);
-
-		this.renderSkin(context, (int) (left + (bgWidth * 0.5f)), (int) (top + (bgHeight * 0.45f)), mouseX, mouseY, this.getSelectedSkin());
-
-		currentText = Component.literal((index + 1) + "/" + sizeCache);
-		context.drawString(this.font, currentText, (int) (left + (bgWidth * 0.5f)) - this.font.width(currentText) / 2,
-				(int) (top + (bgHeight * 0.7)), 0xffffff, true);
-
-		if (uploadStatus != null && System.currentTimeMillis() < uploadStatusUntil) {
-			Component statusText = Component.literal(uploadStatus);
-			context.drawString(this.font, statusText, (int) (left + (bgWidth * 0.5f)) - this.font.width(statusText) / 2,
-					top + 4, 0xff5555, true);
-		}
-
-		context.drawString(this.font, HINT, left + 8, top + 12, 0xffffff, false);
+	private void centered(GuiGraphics g,String text,int x,int y,int w,int color) {
+		if (font.width(text)>w-4) text=font.plainSubstrByWidth(text,w-4-font.width("…"))+"…";
+		g.drawString(font,text,x+(w-font.width(text))/2,y,color,false);
 	}
 
 	private String getSelectedSkin() {
@@ -176,9 +161,7 @@ public class SkinSelectScreen extends Screen {
 	}
 
 	private void nextSkin() {
-		if (SkinGrabber.INSTANCE.hasDownloads()) return;
-
-		index++;
+				index++;
 
 		int size = SkinGrabber.INSTANCE.getAllKeys().size();
 		if (index > size - 1) {
@@ -191,9 +174,7 @@ public class SkinSelectScreen extends Screen {
 	}
 
 	private void previousSkin() {
-		if (SkinGrabber.INSTANCE.hasDownloads()) return;
-
-		index--;
+				index--;
 		if (index < 0) {
 			index = 0;
 		}
@@ -235,28 +216,14 @@ public class SkinSelectScreen extends Screen {
 	}
 
 	private void selectSkin() {
-		if (SkinGrabber.INSTANCE.hasDownloads() || this.getSelectedSkin() == null) return;
+		if (this.getSelectedSkin() == null) return;
 
 		Network.getNetworkHandler().sendToServer(new SetSkinKeyPacketC2S(this.target.getId(), this.getSelectedSkin(), SkinGrabber.INSTANCE.getUrl(this.getSelectedSkin())));
 		this.onClose();
 	}
 
-	private void drawBackground(GuiGraphics context) {
-		context.blit(RenderType::guiTextured, TEXTURE, left, top, 0, 0, bgWidth, bgHeight, 256, 256);
-	}
-
-	private void renderSkin(GuiGraphics context, int x, int y, int mouseX, int mouseY, String key) {
-		render.setSkin(new FakePlayerEntity.SkinData(key, key, SkinGrabber.SKIN_URL + "duzo"));
-
-		InventoryScreen.renderEntityInInventoryFollowsMouse(
-				context,
-				x - 25, y - 58,
-				x + 25, y + 12,
-				24,
-				0.0625F,
-				(float) mouseX,
-				(float) mouseY,
-				this.render
-		);
+	private void renderSkin(GuiGraphics context,int x1,int y1,int x2,int y2,int mouseX,int mouseY,String key) {
+		render.setSkin(new FakePlayerEntity.SkinData(key,key,SkinGrabber.INSTANCE.getUrl(key)));
+		InventoryScreen.renderEntityInInventoryFollowsMouse(context,x1,y1,x2,y2,34,0.0625F,mouseX,mouseY,render);
 	}
 }

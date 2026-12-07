@@ -19,11 +19,9 @@ import dev.duzo.players.entities.ai.requests.StoragePool;
 import dev.duzo.players.network.c2s.RequestStockPacketC2S;
 import dev.duzo.players.network.c2s.SetAIFilterPacketC2S;
 import dev.duzo.players.network.c2s.SetBuildPacketC2S;
-import dev.duzo.players.network.c2s.SetJobPacketC2S;
 import dev.duzo.players.network.c2s.SetStockListPacketC2S;
 import dev.duzo.players.network.c2s.StartStopJobPacketC2S;
 import dev.duzo.players.network.c2s.ToggleFakePlayerFlagPacketC2S;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -33,7 +31,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Mirror;
@@ -45,11 +42,14 @@ import java.util.List;
 import java.util.UUID;
 
 public class AISubMenuScreen extends Screen {
-	private static final int PANEL_W = 240;
-	private static final int PANEL_H = 298;
+	private static final int PANEL_W = 260;
+	private static final int PANEL_H = 326;
 	private static final int PADDING = 14;
 	private static final int TITLE_H = 26;
-	private static final int ROW_H = 18;
+	private static final int ROW_H = 19;
+	private static final int CARD_INSET = 5;
+	private static final int CARD_HEADER_H = 17;
+	private static final int FIELD_OFFSET = 66;
 	private static final int MAX_PATROL_POINTS_SHOWN = 4;
 	private static final int BTN_H = 16;
 	private static final int RIGHT_BTN_W = 64;
@@ -59,30 +59,17 @@ public class AISubMenuScreen extends Screen {
 	private static final int ROT_BTN_W = 48;
 	private static final int PENDING_SCHEMATIC_TICKS = 200;
 
-	private static final int COL_PANEL = 0xFF11171F;
-	private static final int COL_PANEL_BORDER = 0xFF2A3548;
-	private static final int COL_PANEL_TOP = 0xFF1F262E;
-	private static final int COL_TITLE_BAR = 0xFF161C24;
-	private static final int COL_ACCENT = 0xFF2EC4FF;
-	private static final int COL_DIVIDER = 0xFF222932;
-	private static final int COL_LABEL = 0xFF6B7787;
-	private static final int COL_BODY = 0xFFE6EAEF;
-	private static final int COL_MUTED = 0xFF8E97A4;
-	private static final int COL_GREEN = 0xFF54E08C;
-	private static final int COL_YELLOW = 0xFFE7C44F;
-	private static final int COL_RED = 0xFFE76060;
-	private static final int COL_AQUA = 0xFF55EAFF;
-
-	private static final int RUN_BG = 0xFF1B3A28;
-	private static final int RUN_BG_HOVER = 0xFF265A3A;
-	private static final int RUN_BORDER = 0xFF2F5A40;
-	private static final int RUN_BORDER_HOVER = 0xFF54E08C;
-	private static final int STOP_BG = 0xFF3A1E1E;
-	private static final int STOP_BG_HOVER = 0xFF5A2A2A;
-	private static final int STOP_BORDER = 0xFF5A2F2F;
-	private static final int STOP_BORDER_HOVER = 0xFFE76060;
+	private static final int RUN_BG = LedgerTheme.GREEN;
+	private static final int RUN_BG_HOVER = 0xFF4E7653;
+	private static final int RUN_BORDER = 0xFF314C35;
+	private static final int RUN_BORDER_HOVER = LedgerTheme.GREEN;
+	private static final int STOP_BG = LedgerTheme.RED;
+	private static final int STOP_BG_HOVER = 0xFF9C5248;
+	private static final int STOP_BORDER = 0xFF6A2F29;
+	private static final int STOP_BORDER_HOVER = LedgerTheme.RED;
 
 	private final FakePlayerEntity entity;
+	private final FakePlayerInventoryScreen parent;
 
 	private FlatButton bondButton;
 	private FlatButton noAiButton;
@@ -96,6 +83,7 @@ public class AISubMenuScreen extends Screen {
 	private FlatButton squadsButton;
 	private FlatButton poolButton;
 	private FlatButton requestButton;
+	private boolean awaitingStock;
 	private EditBox filterEdit;
 	private EditBox stockEdit;
 	private FlatButton stockButton;
@@ -122,8 +110,7 @@ public class AISubMenuScreen extends Screen {
 	private final List<Hint> hints = new ArrayList<>();
 	private final List<TextHint> textHints = new ArrayList<>();
 
-	private int ownerSectionY;
-	private int behaviourSectionY;
+	private int assignmentY;
 	private int markerSectionY;
 	private int rightBtnX;
 	private int innerLeft;
@@ -132,9 +119,33 @@ public class AISubMenuScreen extends Screen {
 	// Shrinks the whole panel when the screen is too small to fit it (large GUI scale).
 	private float uiScale = 1f;
 
-	public AISubMenuScreen(FakePlayerEntity entity) {
-		super(Component.literal("AI"));
+	public AISubMenuScreen(FakePlayerEntity entity, FakePlayerInventoryScreen parent) {
+		super(Component.literal("Jobs"));
 		this.entity = entity;
+		this.parent = parent;
+	}
+
+	@Override public void onClose() {
+		var mc = Minecraft.getInstance();
+		if (hasParentMenu() && parent.getMenu().stillValid(mc.player)) mc.setScreen(parent);
+		else closeToWorld();
+	}
+
+	public boolean acceptStock(int entityId) {
+		if (!awaitingStock || !hasParentMenu() || entity.getId() != entityId) return false;
+		awaitingStock = false;
+		return true;
+	}
+
+	private boolean hasParentMenu() {
+		var player = Minecraft.getInstance().player;
+		return player != null && player.containerMenu == parent.getMenu();
+	}
+
+	private void closeToWorld() {
+		var mc = Minecraft.getInstance();
+		if (hasParentMenu()) mc.player.closeContainer();
+		else mc.setScreen(null);
 	}
 
 	@Override
@@ -151,7 +162,7 @@ public class AISubMenuScreen extends Screen {
 		super.init();
 		hints.clear();
 		if (entity == null) {
-			Minecraft.getInstance().setScreen(null);
+			closeToWorld();
 			return;
 		}
 
@@ -167,47 +178,40 @@ public class AISubMenuScreen extends Screen {
 
 		FlatButton close = new FlatButton(innerRight - 14, panelTop + 6, 14, 14,
 				Component.literal("x"),
-				() -> Minecraft.getInstance().setScreen(null))
+				this::onClose)
 				.noBackground()
 				.noBorder()
-				.withText(0xFF8E97A4, 0xFFE76060);
+				.withText(LedgerTheme.MUTED, LedgerTheme.RED);
 		this.addRenderableWidget(close);
 
-		int y = panelTop + TITLE_H + 8;
-
-		ownerSectionY = y;
-		y += 14;
-		bondButton = new FlatButton(rightBtnX, y, RIGHT_BTN_W, BTN_H, Component.literal("Bond"), this::toggleBond);
-		this.addRenderableWidget(bondButton);
-		y += BTN_H + 8;
-
-		behaviourSectionY = y;
-		y += 14;
-		noAiButton = new FlatButton(rightBtnX, y, RIGHT_BTN_W, BTN_H, Component.literal("No AI"), this::toggleNoAi);
-		this.addRenderableWidget(noAiButton);
-		y += ROW_H;
-		jobButton = new FlatButton(rightBtnX, y, RIGHT_BTN_W, BTN_H, Component.literal("Cycle"), (FlatButton.ShiftPressHandler) shift -> cycleJob(shift ? -1 : 1));
+		assignmentY = panelTop + TITLE_H + 8;
+		int y = assignmentY + CARD_HEADER_H;
+		jobButton = new FlatButton(rightBtnX, y, RIGHT_BTN_W, BTN_H, Component.literal("Choose job"), () -> Minecraft.getInstance().setScreen(new JobPickerScreen(this, entity)));
 		this.addRenderableWidget(jobButton);
-		hints.add(new Hint(jobButton, Component.literal("Click for the next job, shift-click to go back.")));
-		y += BTN_H + 8;
 
-		markerSectionY = y;
+		noAiButton = new FlatButton(rightBtnX, y + ROW_H, RIGHT_BTN_W, BTN_H, Component.literal("Freeze"), this::toggleNoAi);
+		this.addRenderableWidget(noAiButton);
+		hints.add(new Hint(noAiButton, Component.literal("Freeze or unfreeze this fake player. Use Start Job to begin the selected job.")));
+		bondButton = new FlatButton(rightBtnX, y + 2 * ROW_H, RIGHT_BTN_W, BTN_H, Component.literal("Bond"), this::toggleBond);
+		this.addRenderableWidget(bondButton);
+
+		markerSectionY = y + 3 * ROW_H + 9;
 		this.rightBtnX = rightBtnX;
 		this.innerLeft = innerLeft;
 		this.filterToggleX = rightBtnX - FILTER_TOGGLE_W - FILTER_TOGGLE_GAP;
 
 		// All marker widgets are created once; relayout() positions and shows only the ones the current job uses.
 		waypointButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
-				Component.literal("Mark"), () -> giveMarker(AIMarkerItem.PURPOSE_WAYPOINT));
+				Component.literal("Get marker"), () -> giveMarker(AIMarkerItem.PURPOSE_WAYPOINT));
 		this.addRenderableWidget(waypointButton);
 		regionButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
-				Component.literal("Mark"), () -> giveMarker(AIMarkerItem.PURPOSE_REGION));
+				Component.literal("Get marker"), () -> giveMarker(AIMarkerItem.PURPOSE_REGION));
 		this.addRenderableWidget(regionButton);
 		depositButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
-				Component.literal("Mark"), () -> giveMarker(AIMarkerItem.PURPOSE_CHEST_PICKER, AIMarkerItem.CHEST_SLOT_DEPOSIT));
+				Component.literal("Get marker"), () -> giveMarker(AIMarkerItem.PURPOSE_CHEST_PICKER, AIMarkerItem.CHEST_SLOT_DEPOSIT));
 		this.addRenderableWidget(depositButton);
 		sourceButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
-				Component.literal("Mark"), () -> giveMarker(AIMarkerItem.PURPOSE_CHEST_PICKER, AIMarkerItem.CHEST_SLOT_SOURCE));
+				Component.literal("Get marker"), () -> giveMarker(AIMarkerItem.PURPOSE_CHEST_PICKER, AIMarkerItem.CHEST_SLOT_SOURCE));
 		this.addRenderableWidget(sourceButton);
 		teachButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
 				Component.literal("Teach"), this::openTeach);
@@ -219,7 +223,7 @@ public class AISubMenuScreen extends Screen {
 				Component.literal("Squads"), () -> Minecraft.getInstance().setScreen(new GuardSquadScreen(this, entity)));
 		this.addRenderableWidget(squadsButton);
 		hints.add(new Hint(squadsButton, Component.literal("Create or manage guard squads.")));
-		filterEdit = new EditBox(this.font, innerLeft + 52, markerSectionY, FILTER_EDIT_W, BTN_H, Component.literal("filter"));
+		filterEdit = new LedgerTheme.Field(this.font, innerLeft + FIELD_OFFSET, markerSectionY, FILTER_EDIT_W, BTN_H, Component.literal("Item filter"));
 		filterEdit.setMaxLength(512);
 		filterEdit.setValue(filterText(entity.getAIState()));
 		this.addRenderableWidget(filterEdit);
@@ -230,15 +234,15 @@ public class AISubMenuScreen extends Screen {
 		filterToggle = new FlatButton(filterToggleX, markerSectionY, FILTER_TOGGLE_W, BTN_H, Component.literal("ON"), this::toggleFilter);
 		this.addRenderableWidget(filterToggle);
 		poolButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
-				Component.literal("Mark"), () -> giveMarker(AIMarkerItem.PURPOSE_POOL));
+				Component.literal("Get marker"), () -> giveMarker(AIMarkerItem.PURPOSE_POOL));
 		this.addRenderableWidget(poolButton);
 		requestButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H,
 				Component.literal("Browse"), this::browseStock);
 		this.addRenderableWidget(requestButton);
 		hints.add(new Hint(requestButton, Component.literal(
 				"See what this quartermaster has pooled, and click to request it.")));
-		stockEdit = new EditBox(this.font, innerLeft + 52, markerSectionY, FILTER_EDIT_W + FILTER_TOGGLE_W + FILTER_TOGGLE_GAP,
-				BTN_H, Component.literal("stock"));
+		stockEdit = new LedgerTheme.Field(this.font, innerLeft + FIELD_OFFSET, markerSectionY, FILTER_EDIT_W + FILTER_TOGGLE_W + FILTER_TOGGLE_GAP,
+				BTN_H, Component.literal("Stock list"));
 		stockEdit.setMaxLength(512);
 		stockEdit.setValue(StockList.text(entity.getAIState()));
 		this.addRenderableWidget(stockEdit);
@@ -248,25 +252,25 @@ public class AISubMenuScreen extends Screen {
 		stockButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H, Component.literal("Apply"), this::applyStock);
 		this.addRenderableWidget(stockButton);
 
-		schematicButton = new FlatButton(innerLeft + 52, markerSectionY, FILTER_EDIT_W + FILTER_TOGGLE_W + FILTER_TOGGLE_GAP,
+		schematicButton = new FlatButton(innerLeft + FIELD_OFFSET, markerSectionY, FILTER_EDIT_W + FILTER_TOGGLE_W + FILTER_TOGGLE_GAP,
 				BTN_H, schematicLabel(), this::openSchematicPicker);
 		this.addRenderableWidget(schematicButton);
 		hints.add(new Hint(schematicButton, Component.literal(
 				"Pick a schematic, with a preview. Lists the files in schematics/, schematics/uploaded/<you>/ and config/players/schematics/. "
 						+ "A structure id such as minecraft:igloo/top can be typed in the picker.")));
-		anchorButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H, Component.literal("Anchor"), this::giveAnchor);
+		anchorButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H, Component.literal("Get marker"), this::giveAnchor);
 		this.addRenderableWidget(anchorButton);
 		hints.add(new Hint(anchorButton, Component.literal(
 				"Get an anchor marker. Right-click a block: the build's corner goes against that face, turned to face the way you look.")));
 		rotateButton = new FlatButton(rightBtnX - ROT_BTN_W - FILTER_TOGGLE_GAP, markerSectionY, ROT_BTN_W, BTN_H,
-				Component.literal("Rot 0"), this::cycleRotation);
+				Component.literal("Turn 0°"), this::cycleRotation);
 		this.addRenderableWidget(rotateButton);
 		hints.add(new Hint(rotateButton, Component.literal("Turn the build a quarter turn clockwise.")));
 		mirrorButton = new FlatButton(rightBtnX, markerSectionY, RIGHT_BTN_W, BTN_H, Component.literal("Mirror"), this::toggleMirror);
 		this.addRenderableWidget(mirrorButton);
 		hints.add(new Hint(mirrorButton, Component.literal("Flip the build left to right.")));
 
-		int startStopY = markerSectionY + 18 + 5 * ROW_H + 30;
+		int startStopY = panelTop + PANEL_H - PADDING - 22;
 		startStopButton = new FlatButton(innerLeft, startStopY, innerWidth, 22, startStopLabel(), this::toggleRun).bold();
 		this.addRenderableWidget(startStopButton);
 
@@ -276,12 +280,19 @@ public class AISubMenuScreen extends Screen {
 	@Override
 	public void tick() {
 		super.tick();
+		if (!hasParentMenu() || !parent.getMenu().stillValid(Minecraft.getInstance().player)) {
+			closeToWorld();
+			return;
+		}
 		refreshLabels();
 	}
 
 	private void refreshLabels() {
 		AIState s = entity.getAIState();
 		if (bondButton != null) bondButton.setMessage(bondButtonLabel(s));
+		noAiButton.setMessage(Component.literal(entity.isNoAi() ? "Unfreeze" : "Freeze"));
+		boolean guard = FPJobs.is(s.jobId(), FPJobs.GUARD);
+		waypointButton.setMessage(Component.literal(guard ? "Add point" : "Get marker"));
 		relayout(s);
 		if (pendingSchematic != null && (BuilderParams.read(s).schematic().equals(pendingSchematic) || ++pendingSchematicTicks > PENDING_SCHEMATIC_TICKS)) {
 			pendingSchematic = null;
@@ -302,8 +313,8 @@ public class AISubMenuScreen extends Screen {
 					run ? STOP_BG_HOVER : RUN_BG_HOVER,
 					run ? STOP_BORDER : RUN_BORDER,
 					run ? STOP_BORDER_HOVER : RUN_BORDER_HOVER,
-					run ? 0xFFFF8A8A : 0xFF8AFFB0,
-					run ? 0xFFFFC0C0 : 0xFFC0FFD0);
+					LedgerTheme.CREAM,
+					LedgerTheme.CREAM);
 		}
 	}
 
@@ -334,7 +345,7 @@ public class AISubMenuScreen extends Screen {
 		List<JobRow> rows = rowsFor(s.job());
 		int slot = 0;
 		for (JobRow row : rows) {
-			int btnY = markerSectionY + 18 + slot * ROW_H - 4;
+			int btnY = markerSectionY + CARD_HEADER_H + slot * ROW_H;
 			slot += rowSlots(row, s);
 			switch (row) {
 				case WAYPOINT -> place(waypointButton, btnY);
@@ -347,20 +358,20 @@ public class AISubMenuScreen extends Screen {
 				case REQUEST -> place(requestButton, btnY);
 				case STOCK -> {
 					place(stockButton, btnY);
-					stockEdit.setX(innerLeft + 52);
+					stockEdit.setX(innerLeft + FIELD_OFFSET);
 					stockEdit.setY(btnY);
 					stockEdit.visible = true;
 				}
 				case SCHEMATIC -> {
 					BuilderParams p = BuilderParams.read(s);
 					place(anchorButton, btnY);
-					schematicButton.setX(innerLeft + 52);
+					schematicButton.setX(innerLeft + FIELD_OFFSET);
 					schematicButton.setY(btnY);
 					schematicButton.visible = true;
 					rotateButton.setX(rightBtnX - ROT_BTN_W - FILTER_TOGGLE_GAP);
 					rotateButton.setY(btnY + ROW_H);
 					rotateButton.visible = true;
-					rotateButton.setMessage(Component.literal("Rot " + p.rotation().ordinal() * 90));
+					rotateButton.setMessage(Component.literal("Turn " + p.rotation().ordinal() * 90 + "°"));
 					place(mirrorButton, btnY + ROW_H);
 					mirrorButton.setMessage(toggleLabel(p.mirror() == Mirror.NONE ? "Mirror off" : "Mirror on", p.mirror() != Mirror.NONE));
 				}
@@ -368,7 +379,7 @@ public class AISubMenuScreen extends Screen {
 					boolean disabled = filterDisabled(s);
 					place(filterButton, btnY);
 					filterButton.active = !disabled;
-					filterEdit.setX(innerLeft + 52);
+					filterEdit.setX(innerLeft + FIELD_OFFSET);
 					filterEdit.setY(btnY);
 					filterEdit.visible = true;
 					filterToggle.setX(filterToggleX);
@@ -378,7 +389,7 @@ public class AISubMenuScreen extends Screen {
 				}
 			}
 		}
-		if (squadsButton.visible) place(squadsButton, markerSectionY + 18 + slot * ROW_H - 4);
+		if (squadsButton.visible) place(squadsButton, markerSectionY + CARD_HEADER_H + slot * ROW_H);
 	}
 
 	private static int rowSlots(JobRow row, AIState state) {
@@ -386,8 +397,8 @@ public class AISubMenuScreen extends Screen {
 		if (row != JobRow.PATROL) return 1;
 		int count = GuardJobExecutor.readPatrolPoints(state).length;
 		int details = Math.min(count, MAX_PATROL_POINTS_SHOWN) + (count > MAX_PATROL_POINTS_SHOWN ? 1 : 0);
-		// Each patrol detail is 10px high. Reserve room for it and the next row's button.
-		return Math.max(1, Math.ceilDiv(14 + 10 * details, ROW_H));
+		// Each coordinate line starts under the summary. Reserve its full height.
+		return Math.max(1, Math.ceilDiv(16 + 10 * details, ROW_H));
 	}
 
 	private void place(FlatButton b, int y) {
@@ -403,7 +414,7 @@ public class AISubMenuScreen extends Screen {
 	}
 
 	private static Component toggleLabel(String text, boolean on) {
-		return Component.literal(text).withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED);
+		return Component.literal(text).withStyle(s -> s.withColor(TextColor.fromRgb((on ? LedgerTheme.GREEN : LedgerTheme.RED) & 0xFFFFFF)));
 	}
 
 	private Component startStopLabel() {
@@ -422,74 +433,74 @@ public class AISubMenuScreen extends Screen {
 		ctx.pose().pushPose();
 		ctx.pose().scale(scale, scale, 1.0F);
 
-		ctx.fill(0, 0, viewW, viewH, 0xA0050709);
+		ctx.fill(0, 0, viewW, viewH, LedgerTheme.SCRIM);
 		int x = (viewW - PANEL_W) / 2;
 		int y = (viewH - PANEL_H) / 2;
 
-		ctx.fill(x - 2, y - 2, x + PANEL_W + 2, y + PANEL_H + 2, 0xFF000000);
-		ctx.fill(x - 1, y - 1, x + PANEL_W + 1, y + PANEL_H + 1, COL_PANEL_BORDER);
-		ctx.fill(x, y, x + PANEL_W, y + PANEL_H, COL_PANEL);
-		ctx.fill(x, y, x + PANEL_W, y + 1, COL_PANEL_TOP);
-		ctx.fill(x, y, x + PANEL_W, y + TITLE_H, COL_TITLE_BAR);
-		ctx.fill(x + PADDING, y + TITLE_H - 1, x + PANEL_W - PADDING, y + TITLE_H, COL_ACCENT);
-
+		LedgerTheme.leaf(ctx,x,y,PANEL_W,PANEL_H);
+		ctx.fill(x+PADDING,y+TITLE_H-1,x+PANEL_W-PADDING,y+TITLE_H,LedgerTheme.RULE);
 		drawTitle(ctx, x, y);
-
 		AIState s = entity.getAIState();
-
-		drawSectionHeader(ctx, x, ownerSectionY, "OWNER");
-		drawOwnerRow(ctx, x, ownerSectionY + 18, s);
-
-		drawSectionHeader(ctx, x, behaviourSectionY, "BEHAVIOUR");
-		drawAiRow(ctx, x, behaviourSectionY + 18);
-		drawJobRow(ctx, x, behaviourSectionY + 18 + ROW_H, s);
+		drawCard(ctx, assignmentY, 3 * ROW_H, "Assignment");
+		int first = assignmentY + CARD_HEADER_H;
+		drawField(ctx, first, "Job", jobLabel(s), LedgerTheme.INK);
+		drawField(ctx, first + ROW_H, "Movement", entity.isNoAi() ? "Frozen" : "Allowed",
+				entity.isNoAi() ? LedgerTheme.RED : LedgerTheme.INK);
+		drawOwnerRow(ctx, first + 2 * ROW_H, s);
 
 		List<JobRow> rows = rowsFor(s.job());
-		if (!rows.isEmpty()) drawSectionHeader(ctx, x, markerSectionY, "MARKERS");
+		int bodyRows = rows.stream().mapToInt(row -> rowSlots(row, s)).sum() + (squadsButton.visible ? 1 : 0);
+		drawCard(ctx, markerSectionY, Math.max(1, bodyRows) * ROW_H, "Job setup");
 		int slot = 0;
 		for (JobRow row : rows) {
-			int rowY = markerSectionY + 18 + slot * ROW_H;
+			int rowY = markerSectionY + CARD_HEADER_H + slot * ROW_H;
 			slot += rowSlots(row, s);
 			switch (row) {
-				case WAYPOINT -> drawWaypointRow(ctx, x, rowY, s);
-				case REGION -> drawRegionRow(ctx, x, rowY, s);
-				case DEPOSIT -> drawMarkerRow(ctx, x, rowY, "Deposit", s.depositChest());
-				case SOURCE -> drawMarkerRow(ctx, x, rowY, "Source", s.sourceChest());
+				case WAYPOINT -> {
+					if (FPJobs.is(s.jobId(), FPJobs.GUARD)) label(ctx, rowY, "Patrol marker");
+					else drawMarkerRow(ctx, rowY, crafterActive() ? "Crafting table" : "Waypoint", s.waypoint());
+				}
+				case REGION -> {
+					boolean firstCorner = s.regionA() != null;
+					boolean secondCorner = s.regionB() != null;
+					drawField(ctx, rowY, "Work area", !firstCorner ? "Not marked" : secondCorner ? "Marked" : "Needs corner 2",
+							!firstCorner ? LedgerTheme.MUTED : secondCorner ? LedgerTheme.INK : LedgerTheme.WARN);
+				}
+				case DEPOSIT -> drawMarkerRow(ctx, rowY, "Drop-off", s.depositChest());
+				case SOURCE -> drawMarkerRow(ctx, rowY, "Pickup", s.sourceChest());
 				case POOL -> {
 					int pooled = StoragePool.read(s).size();
-					drawChip(ctx, x + PADDING, rowY, pooled == 0 ? COL_MUTED : COL_GREEN,
-							pooled == 0 ? "Pool  unset" : "Pool  " + pooled + (pooled == 1 ? " container" : " containers"),
-							pooled == 0 ? COL_MUTED : COL_BODY);
+					drawField(ctx, rowY, "Storage pool", pooled + (pooled == 1 ? " container" : " containers"),
+							pooled == 0 ? LedgerTheme.MUTED : LedgerTheme.INK);
 				}
-				case REQUEST -> drawChip(ctx, x + PADDING, rowY, COL_AQUA, "Request", COL_BODY);
-				case STOCK -> {
-					boolean set = !StockList.isEmpty(s);
-					drawChip(ctx, x + PADDING, rowY, set ? COL_GREEN : COL_MUTED, "Stock",
-							set ? COL_BODY : COL_MUTED);
-				}
+				case REQUEST -> label(ctx, rowY, "Request items");
+				case STOCK -> label(ctx, rowY, "Stock list");
 				case TEACH -> {
 					CompoundTag recipe = s.jobParams().getCompoundOrEmpty("Recipe");
-					boolean learned = !recipe.isEmpty();
-					drawChip(ctx, x + PADDING, rowY,
-							learned ? COL_GREEN : COL_MUTED,
-							learned ? "Recipe  learned" : "Recipe  teach one",
-							learned ? COL_BODY : COL_MUTED);
+					drawField(ctx, rowY, "Recipe", recipe.isEmpty() ? "Not learned" : "Learned",
+							recipe.isEmpty() ? LedgerTheme.MUTED : LedgerTheme.INK);
 				}
-				case FILTER -> drawChip(ctx, x + PADDING, rowY, COL_AQUA, "Filter", COL_BODY);
+				case FILTER -> label(ctx, rowY, "Item filter");
 				case SCHEMATIC -> {
-					BuilderParams p = BuilderParams.read(s);
-					boolean named = !p.schematic().isBlank();
-					drawChip(ctx, x + PADDING, rowY, named ? COL_GREEN : COL_MUTED, "Plan", named ? COL_BODY : COL_MUTED);
-					BlockPos at = p.anchor();
-					String text = at == null ? "No anchor" : "At " + at.getX() + "," + at.getY() + "," + at.getZ();
-					if (this.font.width(text) > 84) text = "Anchor set";
-					drawChip(ctx, x + PADDING, rowY + ROW_H, at == null ? COL_MUTED : COL_GREEN, text, at == null ? COL_MUTED : COL_BODY);
+					label(ctx, rowY, "Schematic");
+					BlockPos anchor = BuilderParams.read(s).anchor();
+					label(ctx, rowY + ROW_H, "Build anchor");
+					drawValue(ctx, rowY + ROW_H, innerLeft + FIELD_OFFSET, rotateButton.getX() - 4,
+							anchor == null ? "Not set" : coordinates(anchor), anchor == null ? LedgerTheme.MUTED : LedgerTheme.INK);
 				}
-				case PATROL -> drawPatrolRow(ctx, x, rowY, s);
+				case PATROL -> drawPatrolRow(ctx, rowY, s);
 			}
 		}
-
-		if (squadsButton.visible) drawChip(ctx, x + PADDING, markerSectionY + 18 + slot * ROW_H, COL_AQUA, "Guard squads", COL_BODY);
+		if (squadsButton.visible) label(ctx, markerSectionY + CARD_HEADER_H + slot * ROW_H, "Guard squads");
+		if (bodyRows == 0) {
+			drawValue(ctx, markerSectionY + CARD_HEADER_H, innerLeft, rightBtnX,
+					"No setup needed for this job.", LedgerTheme.MUTED);
+		}
+		LedgerTheme.field(ctx, filterEdit);
+		LedgerTheme.field(ctx, stockEdit);
+		String status = s.running() ? entity.isNoAi() ? "Job running / Movement frozen" : "Job running" : "Job stopped";
+		ctx.drawString(this.font, status, innerLeft, startStopButton.getY() - 12,
+				s.running() ? LedgerTheme.GREEN : LedgerTheme.MUTED, false);
 
 		super.render(ctx, sMouseX, sMouseY, partialTick);
 		ctx.pose().popPose();
@@ -535,49 +546,45 @@ public class AISubMenuScreen extends Screen {
 	}
 
 	private void drawTitle(GuiGraphics ctx, int x, int y) {
-		MutableComponent title = Component.literal("AI").withStyle(s -> s.withColor(TextColor.fromRgb(COL_AQUA & 0xFFFFFF)).withBold(true));
-		title.append(Component.literal("  -  ").withStyle(s -> s.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF))));
+		MutableComponent title = Component.literal("Jobs").withStyle(s -> s.withColor(TextColor.fromRgb(LedgerTheme.ACCENT & 0xFFFFFF)).withBold(true));
+		title.append(Component.literal("  -  ").withStyle(s -> s.withColor(TextColor.fromRgb(LedgerTheme.MUTED & 0xFFFFFF))));
 		int nameX = x + PADDING + font.width(title);
 		int closeX = x + PANEL_W - PADDING - 14;
 		String name = fitLabel(entity.getSkinData().name(), nameX, y + 9, closeX - nameX - 4);
-		title.append(Component.literal(name).withStyle(s -> s.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF))));
+		title.append(Component.literal(name).withStyle(s -> s.withColor(TextColor.fromRgb(LedgerTheme.MUTED & 0xFFFFFF))));
 		ctx.drawString(this.font, title, x + PADDING, y + 9, 0xFFFFFFFF, false);
 	}
 
-	private void drawSectionHeader(GuiGraphics ctx, int panelX, int y, String label) {
-		ctx.drawString(this.font, Component.literal(label).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(COL_LABEL & 0xFFFFFF))),
-				panelX + PADDING, y, 0xFFFFFFFF, false);
-		int textW = this.font.width(label);
-		int lineLeft = panelX + PADDING + textW + 6;
-		int lineRight = panelX + PANEL_W - PADDING;
-		ctx.fill(lineLeft, y + 3, lineRight, y + 4, COL_DIVIDER);
+	private void drawCard(GuiGraphics ctx, int y, int bodyHeight, String title) {
+		int left = innerLeft - CARD_INSET;
+		int right = rightBtnX + RIGHT_BTN_W + CARD_INSET;
+		int bottom = y + CARD_HEADER_H + bodyHeight + 2;
+		ctx.fill(left, y, right, bottom, LedgerTheme.RULE);
+		ctx.fill(left + 1, y + 1, right - 1, bottom - 1, 0xFFFFE7BB);
+		ctx.fill(left + 1, y + 1, right - 1, y + CARD_HEADER_H - 2, LedgerTheme.PAPER_SHADE);
+		ctx.drawString(this.font, Component.literal(title).withStyle(style -> style.withBold(true)),
+				innerLeft, y + 4, LedgerTheme.ACCENT, false);
 	}
 
-	private void drawOwnerRow(GuiGraphics ctx, int panelX, int y, AIState s) {
+	private void label(GuiGraphics ctx, int y, String text) {
+		ctx.drawString(this.font, text, innerLeft, y + (BTN_H - font.lineHeight) / 2, LedgerTheme.INK, false);
+	}
+
+	private void drawValue(GuiGraphics ctx, int y, int left, int right, String value, int color) {
+		int textY = y + (BTN_H - font.lineHeight) / 2;
+		ctx.drawString(this.font, fitLabel(value, left, textY, right - left), left, textY, color, false);
+	}
+
+	private void drawField(GuiGraphics ctx, int y, String name, String value, int color) {
+		label(ctx, y, name);
+		drawValue(ctx, y, innerLeft + FIELD_OFFSET, rightBtnX - 5, value, color);
+	}
+
+	private void drawOwnerRow(GuiGraphics ctx, int y, AIState s) {
 		UUID self = Minecraft.getInstance().player == null ? null : Minecraft.getInstance().player.getUUID();
 		boolean ours = s.hasOwner() && s.ownerUUID().equals(self);
-		int dot;
-		String text;
-		int textColor;
-		if (ours) {
-			dot = COL_GREEN; text = "bonded to you"; textColor = COL_BODY;
-		} else if (s.hasOwner()) {
-			dot = COL_RED; text = "owned by another"; textColor = COL_MUTED;
-		} else {
-			dot = COL_MUTED; text = "no owner"; textColor = COL_BODY;
-		}
-		drawChip(ctx, panelX + PADDING, y, dot, text, textColor);
-	}
-
-	private void drawAiRow(GuiGraphics ctx, int panelX, int y) {
-		boolean on = !entity.isNoAi();
-		int dot = on ? COL_GREEN : COL_RED;
-		String text = on ? "AI active" : "AI disabled";
-		drawChip(ctx, panelX + PADDING, y, dot, text, COL_BODY);
-	}
-
-	private void drawJobRow(GuiGraphics ctx, int panelX, int y, AIState s) {
-		drawChip(ctx, panelX + PADDING, y, COL_AQUA, "Job: " + jobLabel(s), COL_BODY);
+		drawField(ctx, y, "Owner", ours ? "You" : s.hasOwner() ? "Another player" : "Unbonded",
+				s.hasOwner() ? LedgerTheme.INK : LedgerTheme.MUTED);
 	}
 
 	/** An unresolved job shows its raw id, so a player can see which mod is missing. */
@@ -586,100 +593,59 @@ public class AISubMenuScreen extends Screen {
 		return job == null ? s.jobId() + " (missing)" : job.displayName().getString();
 	}
 
-	private void drawMarkerRow(GuiGraphics ctx, int panelX, int y, String name, BlockPos pos) {
-		int dot = pos == null ? COL_MUTED : COL_GREEN;
-		String text;
-		int textColor;
-		if (pos == null) {
-			text = name + "  unset";
-			textColor = COL_MUTED;
-		} else {
-			text = name + "  " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
-			textColor = COL_BODY;
-		}
-		drawChip(ctx, panelX + PADDING, y, dot, text, textColor);
+	private static String coordinates(BlockPos pos) {
+		return pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
 	}
 
-	private void drawWaypointRow(GuiGraphics ctx, int panelX, int y, AIState s) {
-		if (FPJobs.is(s.jobId(), FPJobs.GUARD)) {
-			int count = GuardJobExecutor.readPatrolPoints(s).length;
-			int dot = count >= 2 ? COL_GREEN : count == 1 ? COL_YELLOW : COL_MUTED;
-			String text = count == 0 ? "Waypoint  add patrol" : "Waypoint  +1 (" + count + " pts)";
-			drawChip(ctx, panelX + PADDING, y, dot, text, count == 0 ? COL_MUTED : COL_BODY);
-		} else {
-			drawMarkerRow(ctx, panelX, y, crafterActive() ? "Table" : "Waypoint", s.waypoint());
-		}
+	private void drawMarkerRow(GuiGraphics ctx, int y, String name, BlockPos pos) {
+		drawField(ctx, y, name, pos == null ? "Not marked" : coordinates(pos),
+				pos == null ? LedgerTheme.MUTED : LedgerTheme.INK);
 	}
 
-	private void drawPatrolRow(GuiGraphics ctx, int panelX, int y, AIState s) {
-		if (!FPJobs.is(s.jobId(), FPJobs.GUARD)) return;
+	private void drawPatrolRow(GuiGraphics ctx, int y, AIState s) {
 		long[] points = GuardJobExecutor.readPatrolPoints(s);
 		int count = points.length;
 		int radius = GuardJobExecutor.readRadius(s);
-		int dot = count >= 2 ? COL_GREEN : count == 1 ? COL_YELLOW : COL_RED;
-		String text = "Patrol    " + count + " pts, r=" + radius;
-		drawChip(ctx, panelX + PADDING, y, dot, text, count == 0 ? COL_MUTED : COL_BODY);
+		String value = count + (count == 1 ? " point" : " points") + " / " + radius + "m";
+		drawField(ctx, y, "Patrol route", value, count == 0 ? LedgerTheme.MUTED : LedgerTheme.INK);
 		int shown = Math.min(count, MAX_PATROL_POINTS_SHOWN);
 		for (int i = 0; i < shown; i++) {
-			BlockPos p = BlockPos.of(points[i]);
-			String point = (i + 1) + ". " + p.getX() + ", " + p.getY() + ", " + p.getZ();
-			drawChip(ctx, panelX + PADDING + 10, y + 11 + i * 10, COL_AQUA, point, COL_MUTED);
+			int rowY = y + 16 + i * 10;
+			drawValue(ctx, rowY, innerLeft + 4, innerLeft + 17, Integer.toString(i + 1), LedgerTheme.MUTED);
+			drawValue(ctx, rowY, innerLeft + 20, rightBtnX - 5, coordinates(BlockPos.of(points[i])), LedgerTheme.INK);
 		}
 		if (count > shown) {
-			drawChip(ctx, panelX + PADDING + 10, y + 11 + shown * 10, COL_AQUA, "+" + (count - shown) + " more", COL_MUTED);
+			drawValue(ctx, y + 16 + shown * 10, innerLeft + 20, rightBtnX - 5,
+					(count - shown) + " more points", LedgerTheme.MUTED);
 		}
-	}
-
-	private void drawRegionRow(GuiGraphics ctx, int panelX, int y, AIState s) {
-		int dot;
-		String text;
-		int textColor;
-		if (s.regionA() == null && s.regionB() == null) {
-			dot = COL_MUTED; text = "Region    unset"; textColor = COL_MUTED;
-		} else if (s.regionA() != null && s.regionB() == null) {
-			dot = COL_YELLOW; text = "Region    A pending"; textColor = COL_BODY;
-		} else {
-			dot = COL_GREEN; text = "Region    set"; textColor = COL_BODY;
-		}
-		drawChip(ctx, panelX + PADDING, y, dot, text, textColor);
-	}
-
-	private void drawChip(GuiGraphics ctx, int x, int y, int dotColor, String text, int textColor) {
-		ctx.fill(x, y + 3, x + 4, y + 7, dotColor);
-		int textX = x + 10;
-		String label = fitLabel(text, textX, y, Math.max(1, rightBtnX - textX - 4));
-		ctx.drawString(this.font,
-				Component.literal(label).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(textColor & 0xFFFFFF))),
-				textX, y, 0xFFFFFFFF, false);
 	}
 
 	@Override
 	public void removed() {
 		super.removed();
 		pendingSchematic = null;
+		awaitingStock = false;
 	}
 
-	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		if (this.filterEdit != null && this.filterEdit.isFocused()) {
-			if (keyCode == InputConstants.KEY_ESCAPE || keyCode == InputConstants.KEY_TAB) {
-				return super.keyPressed(keyCode, scanCode, modifiers);
-			}
-			this.filterEdit.keyPressed(keyCode, scanCode, modifiers);
+	private EditBox focusedVisibleEdit() {
+		if (filterEdit!=null && filterEdit.isVisible() && filterEdit.isFocused()) return filterEdit;
+		if (stockEdit!=null && stockEdit.isVisible() && stockEdit.isFocused()) return stockEdit;
+		return null;
+	}
+
+	@Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		EditBox edit=focusedVisibleEdit();
+		if (edit!=null && keyCode!=InputConstants.KEY_ESCAPE && keyCode!=InputConstants.KEY_TAB) {
+			edit.keyPressed(keyCode, scanCode, modifiers);
 			return true;
 		}
 		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
 
-	@Override
-	public boolean charTyped(char codePoint, int modifiers) {
-		if (this.filterEdit != null && this.filterEdit.isFocused()) {
-			this.filterEdit.charTyped(codePoint, modifiers);
-			return true;
-		}
-		return super.charTyped(codePoint, modifiers);
+	@Override public boolean charTyped(char codePoint, int modifiers) {
+		EditBox edit=focusedVisibleEdit();
+		return edit==null?super.charTyped(codePoint, modifiers):edit.charTyped(codePoint, modifiers);
 	}
-
 
 	private void toggleBond() {
 		AIState s = entity.getAIState();
@@ -693,16 +659,6 @@ public class AISubMenuScreen extends Screen {
 		Network.getNetworkHandler().sendToServer(new ToggleFakePlayerFlagPacketC2S(entity.getId(), ToggleFakePlayerFlagPacketC2S.FLAG_NO_AI, newNoAi));
 	}
 
-	private void cycleJob(int step) {
-		List<ResourceLocation> order = FPJobs.selectableOrder();
-		if (order.isEmpty()) return;
-		// an unresolved job has no place in the order, so the cursor lands before the first entry
-		// and one click moves to it. Reassigning is destructive, and it is a deliberate click.
-		int current = order.indexOf(entity.getAIState().jobId());
-		if (current < 0 && step < 0) current = 0;
-		ResourceLocation next = order.get(Math.floorMod(current + step, order.size()));
-		Network.getNetworkHandler().sendToServer(new SetJobPacketC2S(entity.getId(), next));
-	}
 
 	private void giveMarker(byte mode) {
 		giveMarker(mode, AIMarkerItem.CHEST_SLOT_DEPOSIT);
@@ -710,7 +666,7 @@ public class AISubMenuScreen extends Screen {
 
 	private void giveMarker(byte mode, byte slot) {
 		Network.getNetworkHandler().sendToServer(new GiveAIMarkerPacketC2S(entity.getId(), mode, slot));
-		Minecraft.getInstance().setScreen(null);
+		closeToWorld();
 	}
 
 	private boolean crafterActive() {
@@ -718,11 +674,12 @@ public class AISubMenuScreen extends Screen {
 	}
 
 	private void openTeach() {
+		closeToWorld();
 		Network.getNetworkHandler().sendToServer(new OpenCrafterLearnPacketC2S(entity.getId()));
-		Minecraft.getInstance().setScreen(null);
 	}
 
 	private void browseStock() {
+		awaitingStock = true;
 		Network.getNetworkHandler().sendToServer(new RequestStockPacketC2S(entity.getId()));
 	}
 
