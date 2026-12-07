@@ -19,6 +19,7 @@
         "AvatarRendererBubbleMixin",
         "AvatarRendererNameMixin",
         "FishingRodCastMixin",
+        "FolioSlotPosition",
         "PlayerInfoSkinMixin",
         "AbstractClientPlayerSkinMixin",
         "AvatarRendererSkinMixin"
