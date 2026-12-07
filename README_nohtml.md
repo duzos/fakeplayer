@@ -18,11 +18,11 @@ Entities that look **exactly** like real players - auto-grabbed skins, armour, f
 
 Install it on the server and on every client that joins.
 
-## New in 3.1.0
+## In 3.2.0
 
-- **Guard Squads:** open **Squads** from a guard's AI menu to share a patrol, defend you, or escort a worker.
-- **Dig to bedrock:** sneak-right-click the second corner with the Miner's Region Marker to quarry to the dimension floor. Normal right-click still uses the marked heights.
-- **Fixes:** regular spawners now count nearby living fakes, lumberjacks skip unreachable logs, and possession restores the right skin when Quick Skin is installed.
+- **New menus:** worker and equipment on the left, vertically stacked inventories on the right.
+- **Choose a job directly:** pick from a list, confirm the assignment, then set up and start the job.
+- **Stay in range:** bonded fakes keep following their owner while Jobs is open.
 
 ## Showcase
 
@@ -45,17 +45,17 @@ What it says shows over its head
 
 ## Jobs
 
-- Bond a fake, pick a job from its menu and place the markers it hands you. It follows you while you do.
+- Bond a fake, use **Manage jobs** to choose an assignment and place its markers. Your bonded fake stays close while you set it up.
 - **Miner** strip-mines ore (or whatever you filter for), **Lumberjack** fells and replants trees, and **Farmer** plants and harvests any seed.
 - **Fisherman** casts a real bobber with your enchanted rod and swaps in a fresh one when it breaks.
 - **Guard** patrols your waypoints, **Follow** sticks with you and **Idle** waits at its spot.
 - **Courier** hauls between chests and **Crafter** makes a recipe you teach it by hand.
 - **Builder** puts up Create schematics and other structure files. Pick one from its list, which spins a preview of each, then hold the marker to see a ghost of the finished build before you place it. Several Builders can share a build, and a Quartermaster sends over any blocks they're short of.
 
-![AI sub-menu](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/ai-submenu.png)
+![AI sub-menu](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/02-jobs.png)
 **AI sub-menu**
 
-![Management GUI](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/management-gui.png)
+![Management GUI](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/01-management.png)
 **Management GUI**
 
 ![Miner quarry](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/miner-quarry.png)
@@ -76,7 +76,7 @@ What it says shows over its head
 ![Builder](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-house.png)
 **Builder** after putting up a house
 
-![Schematic picker](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-picker.png)
+![Schematic picker](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/03-schematic.png)
 Picking a build, with a spinning preview
 
 ![Build hologram](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-hologram.png)
