@@ -18,6 +18,12 @@ Entities that look **exactly** like real players - auto-grabbed skins, armour, f
 
 Install it on the server and on every client that joins.
 
+## New in 3.1.0
+
+- **Guard Squads:** open **Squads** from a guard's AI menu to share a patrol, defend you, or escort a worker.
+- **Dig to bedrock:** sneak-right-click the second corner with the Miner's Region Marker to quarry to the dimension floor. Normal right-click still uses the marked heights.
+- **Fixes:** regular spawners now count nearby living fakes, lumberjacks skip unreachable logs, and possession restores the right skin when Quick Skin is installed.
+
 ## Showcase
 
 <iframe allowfullscreen="allowfullscreen" src="https://www.youtube.com/embed/ZVp2m_3AAxg" height="358" width="638"></iframe>
@@ -90,11 +96,10 @@ A ghost of the build before you place it
 
 ![A fake riding a minecart](https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/riding-minecart.png)
 
-## Controls and commands
+## Controls
 
 - Shift + right-click a fake for its menu, or bind a key if another mod already uses that click.
 - Right-click it with an item for quick actions: a chest opens its inventory, paper makes it talk, stairs sit it down, a bed lays it down, a slab swaps the slim model, an observer turns its AI off and an eye of ender hides its name.
-- `/players spawn`, `/players url` and `/players chat` spawn a fake, set its skin and make it speak.
 - Addons can add their own jobs through the API.
 
 ## Works with
