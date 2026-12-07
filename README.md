@@ -21,6 +21,12 @@ Entities that look **exactly** like real players - auto-grabbed skins, armour, f
 
 Install it on the server and on every client that joins.
 
+## In 3.2.0
+
+- **New menus:** worker and equipment on the left, vertically stacked inventories on the right.
+- **Choose a job directly:** pick from a list, confirm the assignment, then set up and start the job.
+- **Stay in range:** bonded fakes keep following their owner while Jobs is open.
+
 ## Showcase
 
 <div align="center">
@@ -50,7 +56,7 @@ Install it on the server and on every client that joins.
 
 ## Jobs
 
-- Bond a fake, pick a job from its menu and place the markers it hands you. It follows you while you do.
+- Bond a fake, use **Manage jobs** to choose an assignment and place its markers. Your bonded fake stays close while you set it up.
 - **Miner** strip-mines ore (or whatever you filter for), **Lumberjack** fells and replants trees, and **Farmer** plants and harvests any seed.
 - With a Miner's Region Marker, right-click both corners to mine between those heights. Pick two blocks at the same height for a one-layer quarry. Sneak + right-click the **second** corner to mine from the higher corner down to the dimension floor, leaving bedrock intact.
 - Farmers only use hoes in the `#minecraft:hoes` tag. A modded hoe outside it won't count.
@@ -63,8 +69,8 @@ Install it on the server and on every client that joins.
 <div align="center">
 <table>
   <tr>
-    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/ai-submenu.png" height="250" alt="AI sub-menu"><br><sub><b>AI sub-menu</b></sub></td>
-    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/management-gui.png" height="250" alt="Management GUI"><br><sub><b>Management GUI</b></sub></td>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/02-jobs.png" height="250" alt="AI sub-menu"><br><sub><b>AI sub-menu</b></sub></td>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/01-management.png" height="250" alt="Management GUI"><br><sub><b>Management GUI</b></sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/miner-quarry.png" width="330" alt="Miner quarry"><br><sub><b>Miner</b> clearing a quarry</sub></td>
@@ -79,7 +85,7 @@ Install it on the server and on every client that joins.
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-house.png" width="330" alt="Builder"><br><sub><b>Builder</b> after putting up a house</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-picker.png" width="330" alt="Schematic picker"><br><sub>Picking a build, with a spinning preview</sub></td>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/gallery-staged/3.2.0/03-schematic.png" width="330" alt="Schematic picker"><br><sub>Picking a build, with a spinning preview</sub></td>
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/Duzos/fakeplayer/master/docs/img/builder-hologram.png" width="330" alt="Build hologram"><br><sub>A ghost of the build before you place it</sub></td>
   </tr>
 </table>

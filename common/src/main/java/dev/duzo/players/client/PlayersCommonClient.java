@@ -3,6 +3,7 @@ package dev.duzo.players.client;
 import dev.duzo.players.api.SkinGrabber;
 import dev.duzo.players.client.renderers.AnchorHologram;
 import dev.duzo.players.client.screen.QuartermasterStockScreen;
+import dev.duzo.players.client.screen.AISubMenuScreen;
 import dev.duzo.players.client.screen.GuardSquadScreen;
 import dev.duzo.players.network.s2c.GuardSquadSnapshotS2C;
 import dev.duzo.players.client.screen.SchematicPickerScreen;
@@ -53,7 +54,10 @@ public class PlayersCommonClient {
 			open.update(stock, total, pending);
 			return;
 		}
-		minecraft.gui.setScreen(new QuartermasterStockScreen(entity, stock, total, pending));
+		// Ignore a late response after exiting Jobs or after returning from the storeroom.
+		if (minecraft.gui.screen() instanceof AISubMenuScreen parent && parent.acceptStock(entityId)) {
+			minecraft.gui.setScreen(new QuartermasterStockScreen(entity, stock, total, pending, parent));
+		}
 	}
 
 	public static void tick(Minecraft client) {
