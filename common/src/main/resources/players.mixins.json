@@ -16,6 +16,7 @@
         "EntityStorageAccessor"
     ],
     "client": [
+        "FolioSlotPosition",
         "ItemPropertiesAccessor",
         "PlayerRendererNameMixin",
         "PlayerInfoSkinMixin",

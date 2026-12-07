@@ -3,8 +3,8 @@ package dev.duzo.players.client.screen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 
 public class FlatButton extends AbstractButton {
@@ -12,20 +12,20 @@ public class FlatButton extends AbstractButton {
 		void onPress();
 	}
 
-	/** For the few buttons whose action depends on shift being held at click time. */
+	/** For the few buttons that read a modifier off the click itself. */
 	public interface ShiftPressHandler {
 		void onPress(boolean shift);
 	}
 
-	public static final int DEFAULT_BG = 0xFF1A2330;
-	public static final int DEFAULT_BG_HOVER = 0xFF243042;
-	public static final int DEFAULT_BORDER = 0xFF2A3548;
-	public static final int DEFAULT_BORDER_HOVER = 0xFF2EC4FF;
-	public static final int DEFAULT_TEXT = 0xFFE6EAEF;
-	public static final int DEFAULT_TEXT_HOVER = 0xFFFFFFFF;
+	public static final int DEFAULT_BG = LedgerTheme.BUTTON;
+	public static final int DEFAULT_BG_HOVER = LedgerTheme.BUTTON_HOVER;
+	public static final int DEFAULT_BORDER = LedgerTheme.SLOT_BORDER;
+	public static final int DEFAULT_BORDER_HOVER = LedgerTheme.ACCENT;
+	public static final int DEFAULT_TEXT = LedgerTheme.INK;
+	public static final int DEFAULT_TEXT_HOVER = LedgerTheme.INK;
 
 	private final PressHandler handler;
-	private final ShiftPressHandler shiftHandler;
+	private final ShiftPressHandler modifiedHandler;
 	private int bgColor = DEFAULT_BG;
 	private int hoverBgColor = DEFAULT_BG_HOVER;
 	private int borderColor = DEFAULT_BORDER;
@@ -39,13 +39,13 @@ public class FlatButton extends AbstractButton {
 	public FlatButton(int x, int y, int w, int h, Component msg, PressHandler handler) {
 		super(x, y, w, h, msg);
 		this.handler = handler;
-		this.shiftHandler = null;
+		this.modifiedHandler = null;
 	}
 
 	public FlatButton(int x, int y, int w, int h, Component msg, ShiftPressHandler handler) {
 		super(x, y, w, h, msg);
 		this.handler = null;
-		this.shiftHandler = handler;
+		this.modifiedHandler = handler;
 	}
 
 	public FlatButton withBg(int bg, int hoverBg) {
@@ -92,15 +92,15 @@ public class FlatButton extends AbstractButton {
 
 	@Override
 	public void onPress() {
-		if (shiftHandler != null) shiftHandler.onPress(Screen.hasShiftDown());
+		if (modifiedHandler != null) modifiedHandler.onPress(Screen.hasShiftDown());
 		else handler.onPress();
 	}
 
 	@Override
 	protected void renderWidget(GuiGraphics ctx, int mouseX, int mouseY, float partialTick) {
 		boolean hovered = this.isHoveredOrFocused();
-		int bg = hovered ? hoverBgColor : bgColor;
-		int border = hovered ? hoverBorderColor : borderColor;
+		int bg = !active ? LedgerTheme.PAPER_SHADE : hovered ? hoverBgColor : bgColor;
+		int border = !active ? LedgerTheme.RULE : hovered ? hoverBorderColor : borderColor;
 		int text = hovered ? hoverTextColor : textColor;
 
 		int x0 = this.getX();
@@ -109,39 +109,30 @@ public class FlatButton extends AbstractButton {
 		int y1 = y0 + this.height;
 
 		if (drawBackground) {
-			ctx.fill(x0, y0, x1, y1, bg);
+			ctx.fill(x0 + 1, y0, x1 - 1, y1, bg);
+			ctx.fill(x0, y0 + 1, x1, y1 - 1, bg);
 		}
 
-		if (drawBorder) {
-			ctx.fill(x0, y0, x1, y0 + 1, border);
-			ctx.fill(x0, y1 - 1, x1, y1, border);
-			ctx.fill(x0, y0, x0 + 1, y1, border);
-			ctx.fill(x1 - 1, y0, x1, y1, border);
-		}
-
-		if (!this.active) {
-			ctx.fill(x0, y0, x1, y1, 0x60000000);
+		if (drawBorder || isFocused()) {
+			ctx.fill(x0 + 2,y1 - 1,x1 - 2,y1,border);
 		}
 
 		var font = Minecraft.getInstance().font;
 		Component msg = this.getMessage();
-		MutableComponentForwarder forwarder = MutableComponentForwarder.of(msg, bold);
-		int textW = font.width(forwarder.component());
+		Component drawMsg = !active ? Component.literal(msg.getString()) : bold ? msg.copy().withStyle(s -> s.withBold(true)) : msg;
+		if (font.width(drawMsg) > this.width - 4) {
+			String clipped=font.plainSubstrByWidth(msg.getString(),Math.max(0,this.width-5-font.width("…")));
+			drawMsg=Component.literal(clipped+"…");
+		}
+		int textW = font.width(drawMsg);
 		int textX = x0 + (this.width - textW) / 2;
 		int textY = y0 + (this.height - 8) / 2 + 1;
-		int colorToDraw = this.active ? text : 0xFF6B7787;
-		ctx.drawString(font, forwarder.component(), textX, textY, colorToDraw, false);
+		int colorToDraw = this.active ? text : LedgerTheme.MUTED;
+		ctx.drawString(font, drawMsg, textX, textY, colorToDraw, false);
 	}
 
 	@Override
 	protected void updateWidgetNarration(NarrationElementOutput out) {
 		this.defaultButtonNarrationText(out);
-	}
-
-	private record MutableComponentForwarder(Component component) {
-		static MutableComponentForwarder of(Component msg, boolean bold) {
-			if (!bold) return new MutableComponentForwarder(msg);
-			return new MutableComponentForwarder(msg.copy().withStyle(s -> s.withBold(true)));
-		}
 	}
 }
